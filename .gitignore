@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+models/*.onnx
+models/*.part
+# Your face embeddings are biometric data — never commit them.
+data/
+enroll_photos/
+
+# Local tooling and scratch output
+.claude/
+.impeccable/mocks/
+.impeccable/questions/
+.impeccable/review/
+.DS_Store

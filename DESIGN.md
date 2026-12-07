@@ -1,0 +1,119 @@
+---
+name: Blindspot
+colors:
+  ground: "#0F0E0C"
+  ground-raised: "#171512"
+  bone-ink: "#E8E2D0"
+  bone-dim: "#A59E8A"
+  bone-faint: "#6F6957"
+  you-coral: "#FF5A36"
+  you-coral-hover: "#FF7556"
+  others-mint: "#7FD1C7"
+typography:
+  body:
+    fontFamily: "ui-monospace, SF Mono, Menlo, Consolas, monospace"
+    fontSize: 15px
+    fontWeight: 400
+    lineHeight: 1.5
+  promise:
+    fontFamily: "ui-monospace, SF Mono, Menlo, Consolas, monospace"
+    fontSize: "clamp(1.15rem, 1rem + 0.8vw, 1.6rem)"
+    lineHeight: 1.35
+  small:
+    fontFamily: "ui-monospace, SF Mono, Menlo, Consolas, monospace"
+    fontSize: 0.82rem
+rounded:
+  none: 0px
+spacing:
+  cell-w: 12px
+  cell-h: 20px
+components:
+  button-primary:
+    backgroundColor: "{colors.you-coral}"
+    textColor: "{colors.ground}"
+    rounded: "{rounded.none}"
+    padding: "0.9rem 1.6rem"
+  button-primary-hover:
+    backgroundColor: "{colors.you-coral-hover}"
+    textColor: "{colors.ground}"
+  option-selected:
+    backgroundColor: "{colors.bone-ink}"
+    textColor: "{colors.ground}"
+  statusline:
+    backgroundColor: "{colors.ground-raised}"
+    textColor: "{colors.bone-dim}"
+---
+
+# Design System: Blindspot
+
+## Overview
+
+The interface is made of the same stuff as the effect: text. The app turns your face into characters, so everything around it is characters too. It is a warm-black terminal page with a pixel-lettered wordmark, bracketed text controls, character meters and a status line. The video is the artifact and takes most of the screen. Everything else is small, monospace and quiet.
+
+## Colors
+
+Two signal colours, each with one meaning. Never use them as decoration.
+
+### Primary
+- **you-coral `#FF5A36`**: you, and the single primary action. Used for your face label, the enrollment box, the primary button, slider thumbs, focus rings, selection and errors. If something is coral, it is about you or it is the next thing to press.
+
+### Secondary
+- **others-mint `#7FD1C7`**: everyone who is not you, plus "ok" and live states.
+
+### Neutral
+- **ground `#0F0E0C`**: the warm black page. **ground-raised `#171512`**: the status line.
+- **bone-ink `#E8E2D0`**: text. **bone-dim `#A59E8A`**: secondary text (7:1 on ground). **bone-faint `#6F6957`**: dots, brackets and shadows only, never for reading text.
+
+### Named Rules
+- **The coral rule**: coral means you. A second meaning for coral breaks the app's story.
+
+## Typography
+
+One monospace stack (`ui-monospace`, SF Mono, Menlo) everywhere, with tabular numerals. The grid is the medium here, not a costume. Size and colour carry hierarchy; weight is used only on the primary button and canvas labels.
+
+### Hierarchy
+- The wordmark is 5×7 pixel lettering set in `█`, with a `░` drop shadow. It is generated in `app.js` (`letterGrid`), not typed in a font. The top bar of the I is coral.
+- The intro promise: `promise` size. Body: 15px. Status line and fine print: 0.82–0.85rem in bone-dim.
+
+## Layout
+
+The intro is a centred single column filling the viewport. The app is a four-row grid (top bar, stage, controls, status line) filling `100dvh`. The video frame keeps the camera's aspect ratio via container units and takes all remaining height. Controls are one wrapping row; actions sit at the right. The background is a faint dot field on a 12×20 character cell.
+
+## Elevation & Depth
+
+The page is flat. The only shadow is on the enrollment guide (`0 10px 30px rgba(0,0,0,.45)`), because it floats over moving video. The frame has a 1px bone outline at 22%, offset 6px.
+
+## Shapes
+
+Every corner is square (radius 0). Frames are outlines; there are no cards.
+
+## Components
+
+### Buttons
+- **Primary** (`.cta`): solid coral with dark text and bracketed label (`[ turn on camera ]`). Disabled: raised ground with faint text.
+- **Text actions** (`.link`): bracketed bone text that turns coral on hover. Destructive (`forget me`) needs two clicks; armed state is coral fill with "sure? click again" for 3s.
+
+### Options
+- **`.opt`**: grey brackets around a word; when selected it is inverted (bone fill, dark text). Used for the − / + steppers.
+
+### Effect gallery
+- A centred strip of square-cornered tiles under the video, one per effect (ascii, pixel, blur, dither, halftone, thermal, glitch, eye bar). Each tile has a 5×3 character-drawn icon, a faint number key and a name. Selected: bone fill, dark text, coral-deep icon. It is a radio group: arrow keys move within it and keys 1–8 pick directly. New effects get a tile with a character icon, never an image.
+
+### Inputs / Fields
+- Range sliders: dashed bone track with a 10×14 coral block thumb. The checkbox is drawn as `[ ]` / `[x]`. The select is square with a raised ground.
+
+### Overlays (canvas)
+- Faces get corner brackets with a label chip on a ground-coloured background. You: coral, "you · hidden · 0.97". Others: mint, "not you · 0.12". Coasting: dashed coral rectangle, "you · holding last position". Enrolling: coral brackets with a character progress bar.
+
+### X-ray panel (face space map)
+- Toggled by `[ x-ray ]` in the top bar (inverted when on, remembered). Floats over the video's top-right like the guide (90% ground, same shadow). The radar is drawn on canvas: distance rings as dotted circles, the match line as the one solid coral ring, enrollment samples as 3px bone squares, live faces as 8px squares (coral you, mint others) with 1.5s fading trails. Distance from the centre is exactly 1 − match score; the angle is only a projection. Keep it that way so the ring stays truthful.
+
+### Enrollment guide
+- Terminal lines (`> camera ...... ok`) over the lower-left of the video, with a live face count, a progress bar `[####------] 4/10` and the coral enroll button.
+
+## Do's and Don'ts
+
+- **Do** draw new UI from characters: brackets, dots, `#`/`-` bars, box-drawing.
+- **Do** keep the decode motion (scramble → settle) for moments that matter: wordmark, enrollment success. Respect `prefers-reduced-motion`.
+- **Don't** add rounded cards, pills, gradients or a second accent colour.
+- **Don't** show anything coral that isn't about the user or the primary action.

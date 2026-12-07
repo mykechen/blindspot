@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blindspot: hides your face, only yours</title>
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%230F0E0C'/%3E%3Cpath fill='%23FF5A36' d='M2 2h4v4H2z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <!-- Intro: shown on every load until the camera is on. -->
+  <section class="intro" id="intro" aria-labelledby="wordmark-label">
+    <h1 class="sr-only" id="wordmark-label">Blindspot</h1>
+    <pre class="wordmark" id="wordmark" aria-hidden="true"></pre>
+    <p class="promise">Hides your face on camera.<br>Only yours. Everyone else stays visible.</p>
+
+    <ol class="steps">
+      <li><span class="step-n">1</span>turn on your camera</li>
+      <li><span class="step-n">2</span>sit alone in frame, press enroll: 10 snapshots, about 5 seconds</li>
+      <li><span class="step-n">3</span>your face turns into characters, pixels, dots or a glitch, live</li>
+    </ol>
+
+    <button class="cta" id="start" type="button">[ turn on camera ]</button>
+    <p class="intro-error" id="intro-error" role="alert" hidden></p>
+
+    <p class="fineprint">runs on 127.0.0.1 · frames are never saved · your face is kept as 128 numbers, on this computer only</p>
+  </section>
+
+  <!-- Live app -->
+  <main class="app" id="app" hidden>
+    <header class="topbar">
+      <pre class="mark" aria-label="Blindspot" id="mark"></pre>
+      <div class="topbar-right">
+        <p class="topbar-note">your face → characters. everyone else stays visible.</p>
+        <button class="link" type="button" id="xray-toggle" aria-pressed="false" aria-controls="xray">[ x-ray ]</button>
+      </div>
+    </header>
+
+    <div class="stage" id="stage">
+      <div class="frame" id="frame">
+        <canvas id="view" aria-label="Your camera, with your face anonymized"></canvas>
+        <p class="frame-tag frame-tag--tl" id="tag-cam">cam --</p>
+        <p class="frame-tag frame-tag--tr">mirrored</p>
+        <aside class="xray" id="xray" aria-label="Face space map" hidden>
+          <p class="xray-title">face space</p>
+          <div class="xray-plot">
+            <canvas id="xray-map" aria-label="Each face as a dot: the closer to the centre, the more the AI thinks it looks like you"></canvas>
+            <p class="xray-empty" id="xray-empty">enroll to see where your face lands</p>
+          </div>
+          <p class="xray-caption">Distance from the centre = how different the AI thinks a face is from you. Inside the <span class="you">coral ring</span> counts as you.</p>
+          <p class="xray-legend"><span class="you">■</span> you <span class="others">■</span> others <span class="refs">·</span> enrollment</p>
+        </aside>
+        <p class="frame-wait" id="frame-wait">waiting for first frame<span class="blink">_</span></p>
+
+        <div class="guide" id="guide" hidden>
+          <p class="guide-line"><span class="prompt">&gt;</span> camera <span class="dots"></span> <span class="ok" id="g-cam">ok</span></p>
+          <p class="guide-line"><span class="prompt">&gt;</span> faces in view <span class="dots"></span> <span id="g-faces">0</span></p>
+          <p class="guide-line" id="g-progress-line" hidden><span class="prompt">&gt;</span> scanning <span class="dots"></span> <span id="g-progress"></span></p>
+          <p class="guide-line guide-hint" id="g-hint">sit alone in frame, then press enroll</p>
+          <p class="guide-line guide-msg" id="g-msg" role="status" aria-live="polite"></p>
+          <div class="guide-actions">
+            <button class="cta cta--small" id="enroll" type="button" disabled>[ that's me: enroll ]</button>
+            <button class="link" id="guide-close" type="button" hidden>[ cancel ]</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <nav class="gallery" role="radiogroup" aria-label="Face effect" id="gallery"></nav>
+
+    <section class="controls" aria-label="Settings">
+      <div class="ctl" id="size-ctl">
+        <span class="ctl-label" id="size-label">cells</span>
+        <button class="opt opt--step" type="button" id="size-down" aria-label="Bigger cells (fewer across your face)">-</button>
+        <output class="ctl-value" id="size-value" aria-labelledby="size-label">14</output>
+        <button class="opt opt--step" type="button" id="size-up" aria-label="Smaller cells (more across your face)">+</button>
+        <span class="warn" id="size-warn" hidden>! above 14 a face recognizer can still identify you</span>
+      </div>
+
+      <label class="ctl">
+        <span class="ctl-label">match</span>
+        <input type="range" id="threshold" min="0.2" max="0.6" step="0.01" value="0.36">
+        <output class="ctl-value" id="threshold-value">0.36</output>
+      </label>
+
+      <label class="ctl">
+        <span class="ctl-label">margin</span>
+        <input type="range" id="padding" min="0" max="0.3" step="0.01" value="0.05">
+        <output class="ctl-value" id="padding-value">5%</output>
+      </label>
+
+      <label class="ctl ctl--check">
+        <input type="checkbox" id="boxes" checked>
+        <span class="check" aria-hidden="true"></span>
+        <span class="ctl-label">labels</span>
+      </label>
+
+      <label class="ctl">
+        <span class="ctl-label">camera</span>
+        <select id="camera"></select>
+      </label>
+
+      <div class="ctl ctl--actions">
+        <button class="link" type="button" id="add-angle">[ add angle ]</button>
+        <button class="link" type="button" id="reenroll">[ re-enroll ]</button>
+        <button class="link link--danger" type="button" id="forget">[ forget me ]</button>
+      </div>
+    </section>
+
+    <footer class="statusline" aria-live="off">
+      <span id="s-conn" class="s-live">● live</span>
+      <span id="s-res">----×---</span>
+      <span id="s-fps">-- fps</span>
+      <span id="s-ms">-- ms</span>
+      <span id="s-faces">0 faces</span>
+      <span id="s-you">you: not enrolled</span>
+      <span class="s-end">local only · nothing leaves this computer</span>
+    </footer>
+  </main>
+
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>
