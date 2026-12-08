@@ -72,6 +72,12 @@ Then open **http://localhost:8000** in Chrome or Safari, press **turn on camera*
 
 The camera picker under the video switches cameras. Enrollment, the chosen effect and settings are remembered.
 
+To keep a second profile (say, a friend trying it), run another instance on its own port with its own enrollment file:
+
+```bash
+python server.py --port 8001 --enrollment ~/friend_face.npz
+```
+
 ## Project layout
 
 ```
@@ -88,10 +94,21 @@ facecore/
   effects.py           dither, halftone, thermal, glitch, eye bar
   face_space.py        the x-ray radar's geometry
   live.py              thread-safe live processor used by the server
+scripts/record_demo.py records docs/demo.gif from a video clip (no webcam needed)
 stage1–3_*.py          the step-by-step build, runnable as OpenCV desktop demos
 ```
 
 The `stage*.py` scripts are the project built up in stages: detection only, then recognition, then blur. Each runs on its own in an OpenCV window. `app.py` is an earlier Streamlit version, kept for reference.
+
+## Recording the demo GIF
+
+`scripts/record_demo.py` turns any video clip into the demo GIF. It enrolls the person from the clip into a throwaway file (your real `data/` enrollment is never touched), plays the clip into headless Chromium as a fake webcam, and walks through the effects and x-ray. The face never appears un-hidden in the GIF. Start the clip with the person alone; a second person joining later shows off "only you".
+
+```bash
+pip install -r requirements-dev.txt
+python -m playwright install chromium
+python scripts/record_demo.py my_clip.mov
+```
 
 ## Limitations
 

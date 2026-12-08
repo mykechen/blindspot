@@ -1,6 +1,7 @@
 """Blindspot web server.
 
 Run:  python server.py        then open http://localhost:8000
+      python server.py --port 8001 --enrollment /tmp/demo_face.npz   (a separate profile)
 
 How the live view works (and why not WebRTC): the browser captures the webcam itself at
 1280×720, sends each frame as a JPEG over a WebSocket on localhost, and gets back the
@@ -15,6 +16,7 @@ web pages (Origin check), and never writes frames to disk.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import logging
@@ -31,13 +33,12 @@ from fastapi.staticfiles import StaticFiles
 
 from facecore.blur import BLUR_METHODS
 from facecore.effects import EFFECT_METHODS
-from facecore.enrollment import load_enrollment
+from facecore.enrollment import DEFAULT_ENROLLMENT_PATH, load_enrollment
 from facecore.live import NO_REFERENCES, LiveBlurProcessor, LiveStatus
 from facecore.pipeline import PipelineSettings
 
-HOST, PORT = "127.0.0.1", 8000
+HOST, DEFAULT_PORT = "127.0.0.1", 8000
 WEB_DIR = Path(__file__).parent / "web"
-ALLOWED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
 MAX_FRAME_BYTES = 4 * 1024 * 1024
 MAX_FRAME_PIXELS = 1920 * 1080
 JPEG_QUALITY = 88
@@ -47,6 +48,22 @@ app = FastAPI(title="Blindspot", docs_url=None, redoc_url=None, openapi_url=None
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 # Face processing is CPU-bound OpenCV; run it off the event loop.
 executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="frames")
+# Set from the command line in main(); module defaults keep `uvicorn server:app` working.
+config = {"port": DEFAULT_PORT, "enrollment": DEFAULT_ENROLLMENT_PATH}
+
+
+def allowed_origins() -> set[str]:
+    port = config["port"]
+    return {f"http://localhost:{port}", f"http://127.0.0.1:{port}"}
+
+
+@app.middleware("http")
+async def revalidate_assets(request, call_next):
+    # Local files are cheap to recheck; without this, browsers keep serving a stale
+    # app.js/app.css for a while after the code is updated.
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @app.get("/")
@@ -56,7 +73,7 @@ def index() -> FileResponse:
 
 def load_references() -> np.ndarray:
     try:
-        return load_enrollment()
+        return load_enrollment(config["enrollment"])
     except FileNotFoundError:
         return NO_REFERENCES
     except ValueError as exc:
@@ -130,7 +147,7 @@ def handle_control(processor: LiveBlurProcessor, message: dict) -> None:
 @app.websocket("/ws")
 async def live_socket(socket: WebSocket) -> None:
     # Any web page you visit could try to open ws://localhost:8000; only our own page may.
-    if socket.headers.get("origin") not in ALLOWED_ORIGINS:
+    if socket.headers.get("origin") not in allowed_origins():
         await socket.close(code=1008)
         return
     await socket.accept()
@@ -138,7 +155,10 @@ async def live_socket(socket: WebSocket) -> None:
     loop = asyncio.get_running_loop()
     processor = await loop.run_in_executor(
         executor,
-        lambda: LiveBlurProcessor(load_references(), PipelineSettings(draw_boxes=False), draw_enrollment_box=False),
+        lambda: LiveBlurProcessor(
+            load_references(), PipelineSettings(draw_boxes=False),
+            enrollment_path=config["enrollment"], draw_enrollment_box=False,
+        ),
     )
     await socket.send_json({"type": "status", **status_payload(processor.status())})
 
@@ -167,7 +187,20 @@ async def live_socket(socket: WebSocket) -> None:
         pass
 
 
-if __name__ == "__main__":
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Blindspot: hides your face on camera, only yours.")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="port on 127.0.0.1 (default 8000)")
+    parser.add_argument("--enrollment", type=Path, default=DEFAULT_ENROLLMENT_PATH,
+                        help="where your face embeddings are stored (default data/my_face.npz)")
+    args = parser.parse_args()
+    if not 1024 <= args.port <= 65535:
+        parser.error("--port must be between 1024 and 65535")
+    config.update(port=args.port, enrollment=args.enrollment.expanduser().resolve())
+
     logging.basicConfig(level=logging.INFO)
-    print(f"Blindspot running at http://localhost:{PORT}  (Ctrl-C to stop)")
-    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+    print(f"Blindspot running at http://localhost:{args.port}  (Ctrl-C to stop)")
+    uvicorn.run(app, host=HOST, port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

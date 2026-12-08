@@ -31,9 +31,12 @@
   <main class="app" id="app" hidden>
     <header class="topbar">
       <pre class="mark" aria-label="Blindspot" id="mark"></pre>
-      <div class="topbar-right">
-        <p class="topbar-note">your face → characters. everyone else stays visible.</p>
-        <button class="link" type="button" id="xray-toggle" aria-pressed="false" aria-controls="xray">[ x-ray ]</button>
+      <p class="topbar-note">your face → <span id="effect-note">ascii</span>. everyone else stays visible.</p>
+      <div class="topbar-actions">
+        <button class="link" type="button" id="add-angle">[ add angle ]</button>
+        <button class="link" type="button" id="reenroll">[ re-enroll ]</button>
+        <button class="link link--danger" type="button" id="forget">[ forget me ]</button>
+        <button class="link link--toggle" type="button" id="xray-toggle" aria-pressed="false" aria-controls="xray">[ x-ray ]</button>
       </div>
     </header>
 
@@ -51,7 +54,7 @@
           <p class="xray-caption">Distance from the centre = how different the AI thinks a face is from you. Inside the <span class="you">coral ring</span> counts as you.</p>
           <p class="xray-legend"><span class="you">■</span> you <span class="others">■</span> others <span class="refs">·</span> enrollment</p>
         </aside>
-        <p class="frame-wait" id="frame-wait">waiting for first frame<span class="blink">_</span></p>
+        <p class="frame-wait" id="frame-wait" role="status"><span id="frame-wait-text">waiting for first frame</span><span class="blink">_</span></p>
 
         <div class="guide" id="guide" hidden>
           <p class="guide-line"><span class="prompt">&gt;</span> camera <span class="dots"></span> <span class="ok" id="g-cam">ok</span></p>
@@ -75,7 +78,7 @@
         <button class="opt opt--step" type="button" id="size-down" aria-label="Bigger cells (fewer across your face)">-</button>
         <output class="ctl-value" id="size-value" aria-labelledby="size-label">14</output>
         <button class="opt opt--step" type="button" id="size-up" aria-label="Smaller cells (more across your face)">+</button>
-        <span class="warn" id="size-warn" hidden>! above 14 a face recognizer can still identify you</span>
+        <span class="warn" id="size-warn" hidden>! above 14 a recognizer can match you</span>
       </div>
 
       <label class="ctl">
@@ -101,11 +104,6 @@
         <select id="camera"></select>
       </label>
 
-      <div class="ctl ctl--actions">
-        <button class="link" type="button" id="add-angle">[ add angle ]</button>
-        <button class="link" type="button" id="reenroll">[ re-enroll ]</button>
-        <button class="link link--danger" type="button" id="forget">[ forget me ]</button>
-      </div>
     </section>
 
     <footer class="statusline" aria-live="off">

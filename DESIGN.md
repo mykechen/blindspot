@@ -77,7 +77,7 @@ One monospace stack (`ui-monospace`, SF Mono, Menlo) everywhere, with tabular nu
 
 ## Layout
 
-The intro is a centred single column filling the viewport. The app is a four-row grid (top bar, stage, controls, status line) filling `100dvh`. The video frame keeps the camera's aspect ratio via container units and takes all remaining height. Controls are one wrapping row; actions sit at the right. The background is a faint dot field on a 12×20 character cell.
+The intro is a centred single column filling the viewport. The app is a grid (top bar, stage, gallery, controls, status line) filling `100dvh`. The video frame keeps the camera's aspect ratio via container units and takes all remaining height. The top bar holds the mark, a note naming the current effect (hidden below 1100px) and the enrollment actions plus `[ x-ray ]` at the right. Controls are one row at desktop widths. Below 760px the page scrolls, and the guide and x-ray panel drop below the video instead of floating over it. The background is a faint dot field on a 12×20 character cell.
 
 ## Elevation & Depth
 
@@ -91,7 +91,7 @@ Every corner is square (radius 0). Frames are outlines; there are no cards.
 
 ### Buttons
 - **Primary** (`.cta`): solid coral with dark text and bracketed label (`[ turn on camera ]`). Disabled: raised ground with faint text.
-- **Text actions** (`.link`): bracketed bone text that turns coral on hover. Destructive (`forget me`) needs two clicks; armed state is coral fill with "sure? click again" for 3s.
+- **Text actions** (`.link`): bracketed bone text that turns coral on hover. Destructive (`forget me`) needs two clicks; armed state is coral fill with "sure? click again" for 3s. Links keep constant inline padding so pressed and armed fills never shift their neighbours.
 
 ### Options
 - **`.opt`**: grey brackets around a word; when selected it is inverted (bone fill, dark text). Used for the − / + steppers.
@@ -107,6 +107,9 @@ Every corner is square (radius 0). Frames are outlines; there are no cards.
 
 ### X-ray panel (face space map)
 - Toggled by `[ x-ray ]` in the top bar (inverted when on, remembered). Floats over the video's top-right like the guide (90% ground, same shadow). The radar is drawn on canvas: distance rings as dotted circles, the match line as the one solid coral ring, enrollment samples as 3px bone squares, live faces as 8px squares (coral you, mint others) with 1.5s fading trails. Distance from the centre is exactly 1 − match score; the angle is only a projection. Keep it that way so the ring stays truthful.
+
+### Offline state
+- If the server connection drops, the frame is covered (72% ground) with a coral line saying the server is offline, how to start it, and that it is retrying. It clears on reconnect; a frozen frame must never look live.
 
 ### Enrollment guide
 - Terminal lines (`> camera ...... ok`) over the lower-left of the video, with a live face count, a progress bar `[####------] 4/10` and the coral enroll button.

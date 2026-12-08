@@ -181,6 +181,7 @@ function renderControls() {
     button.setAttribute("aria-checked", String(selected));
     button.tabIndex = selected ? 0 : -1;
   });
+  $("effect-note").textContent = EFFECTS.find((e) => e.method === method)?.name ?? method;
   const usesCells = CELL_METHODS.has(method);
   $("size-ctl").style.opacity = usesCells ? "1" : "0.4";
   $("size-down").disabled = !usesCells || pixelBlocks <= MIN_CELLS;
@@ -232,6 +233,7 @@ function buildGallery() {
   document.addEventListener("keydown", (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.target instanceof Element && event.target.closest("input, select, textarea")) return;
+    if (event.key === "Escape" && state.guideOpen && !$("guide-close").hidden) { closeGuide(); return; }
     const effect = EFFECTS[Number(event.key) - 1];
     if (effect && !$("app").hidden) selectEffect(effect.method);
   });
@@ -403,8 +405,18 @@ function connect() {
 
 function setConnection(online) {
   const el = $("s-conn");
-  el.textContent = online ? "● live" : "○ offline: start the server with  python server.py";
+  el.textContent = online ? "● live" : "○ offline";
   el.className = online ? "s-live" : "s-off";
+  // Offline, the last frame would sit there frozen and look live: cover it and say why.
+  const wait = $("frame-wait");
+  if (!online) {
+    $("frame-wait-text").textContent = "server offline · start it with: python server.py · retrying";
+    wait.classList.add("is-error");
+    wait.hidden = false;
+  } else if (wait.classList.contains("is-error")) {
+    $("frame-wait-text").textContent = "reconnected, waiting for a frame";
+    wait.classList.remove("is-error");
+  }
 }
 
 // ---------------------------------------------------------------- frame loop
@@ -619,11 +631,12 @@ function drawLabel(ctx, { x, y }, text, color, scale) {
   const height = size + 8 * scale;
   const width = ctx.measureText(text).width + padX * 2;
   const top = Math.max(y - height - 4 * scale, 0);
+  const left = Math.max(Math.min(x, ctx.canvas.width - width), 0); // keep the chip on screen
   ctx.fillStyle = COLORS.ground;
-  ctx.fillRect(x, top, width, height);
+  ctx.fillRect(left, top, width, height);
   ctx.fillStyle = color;
   ctx.textBaseline = "middle";
-  ctx.fillText(text, x + padX, top + height / 2 + scale);
+  ctx.fillText(text, left + padX, top + height / 2 + scale);
   ctx.restore();
 }
 
