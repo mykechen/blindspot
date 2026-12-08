@@ -53,7 +53,8 @@ running entirely on the viewer's machine with no cloud calls.
   show boxes and scores.
 - Only face embeddings (128 numbers per sample) are stored, in the browser's
   localStorage. No photos or video are saved or uploaded; after the site's own files
-  load, it makes no network requests.
+  load, the hosted site sends only anonymous, cookieless page-view counts (Vercel Web
+  Analytics), never camera or face data. Run locally, it makes no network requests.
 - Measured in Chrome on an Apple-silicon laptop: detection ~8 ms per frame on WebGPU
   (~20 ms on the CPU), recognition ~7 ms per face (~28 ms on the CPU); the CPU path
   already holds ~30 fps with two faces in frame.
@@ -74,6 +75,6 @@ running entirely on the viewer's machine with no cloud calls.
 ## Product Principles
 
 1. Show, don't tell: the viewer's own face disappearing is the pitch.
-2. Privacy is literal: nothing leaves the machine, and the UI says so plainly.
+2. Privacy is literal: no camera or face data leaves the machine, and the UI says so plainly.
 3. Make the AI legible: expose scores and states so viewers can see how it decides.
 4. Fail honestly: refusals (two faces, stranger) explain why and what to do.

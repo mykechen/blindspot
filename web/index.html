@@ -117,5 +117,14 @@
   </main>
 
   <script src="app.js" type="module"></script>
+  <!-- Vercel Web Analytics: anonymous page views, no cookies, never camera data.
+       Skipped locally, where Vercel doesn't serve the script. -->
+  <script>
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+      const insights = Object.assign(document.createElement("script"), { src: "/_vercel/insights/script.js", defer: true });
+      document.body.append(insights);
+    }
+  </script>
 </body>
 </html>

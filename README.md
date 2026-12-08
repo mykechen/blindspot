@@ -52,7 +52,7 @@ Going finer breaks privacy quickly: pixel at 20 cells scores 0.54, thermal at 22
 
 Other privacy details:
 
-- Frames never leave the browser tab: they're analyzed in memory and never stored or uploaded. The site makes no network requests after loading its own files.
+- Frames never leave the browser tab: they're analyzed in memory and never stored or uploaded. After loading its own files, the hosted site sends only anonymous, cookieless page-view counts to Vercel Web Analytics; no camera frames, photos or face data are ever included. Run it locally and it makes no network requests at all.
 - Your enrollment is stored as embeddings (128 numbers per sample) in this browser's `localStorage`, never as photos. **forget me** deletes it. Another browser or device starts with no enrollment.
 - The hosting headers allow the camera for this site only and send no referrer.
 
