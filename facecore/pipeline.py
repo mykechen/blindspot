@@ -1,7 +1,7 @@
 """The full per-frame pipeline: detect → recognize → track → blur → draw.
 
-The webcam script (Stage 3) and the web app (Stage 4) both just call
-FaceBlurPipeline.process(frame) and show the result.
+The webcam script (Stage 3) just calls FaceBlurPipeline.process(frame) and shows the
+result. web/js/engine.js is the browser port of this.
 """
 
 from __future__ import annotations

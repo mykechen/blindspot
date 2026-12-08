@@ -1,9 +1,0 @@
-[browser]
-# Streamlit sends anonymous usage stats by default; off for a privacy app.
-gatherUsageStats = false
-
-[server]
-# Only reachable from this computer, not from other devices on your network.
-address = "localhost"
-port = 8501
-maxUploadSize = 500  # MB, for video uploads

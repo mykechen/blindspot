@@ -1,7 +1,7 @@
 """Enrollment: turn your reference photos into stored embeddings, and load them back.
 
-Inputs are already-decoded images (name + BGR array) rather than file paths, so the
-CLI (Stage 2) and the Streamlit upload widget (Stage 4) can share this code.
+Inputs are already-decoded images (name + BGR array) rather than file paths, so any
+caller (the Stage 2 CLI, tests) can decode however it likes.
 
 Privacy note: embeddings are biometric data. They are saved only to a local .npz file
 (data/ is git-ignored) and can be erased with delete_enrollment().

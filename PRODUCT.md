@@ -8,16 +8,17 @@ web
 
 ## Stack
 
-Python 3.10+ backend: FastAPI serving a hand-built static HTML/CSS/JS frontend. The
-browser captures the webcam itself (getUserMedia) and exchanges frames with the backend
-over a local WebSocket. All face processing is OpenCV (YuNet detection, SFace recognition)
-in the existing `facecore/` package. Chosen by the user over Streamlit (which capped the
-live stream at 640×360 and limited the design). Runs locally only (localhost).
+A static site with a hand-built HTML/CSS/JS frontend and no backend. The browser
+captures the webcam itself (getUserMedia) and runs face processing on the device:
+YuNet detection and SFace recognition with onnxruntime-web in a Web Worker, ported from
+the Python `facecore/` package. Hosted on Vercel; no frame, photo or embedding is ever
+uploaded. (An earlier Streamlit version capped the live stream at 640×360 and limited
+the design; it has been removed.)
 
 ## Users
 
-Portfolio viewers: recruiters and developers who either watch the author demo it or clone
-the repo and run it locally. They want to understand quickly what it does, see it work on
+Portfolio viewers: recruiters and developers who open the hosted link, watch the author
+demo it, or clone the repo and run it locally. They want to understand quickly what it does, see it work on
 their own face, and judge the engineering behind it.
 
 ## Product Purpose
@@ -34,7 +35,8 @@ running entirely on the viewer's machine with no cloud calls.
 
 ## Operating Context
 
-- Opened in a desktop browser at localhost while the backend runs in a terminal.
+- Opened in a desktop browser from the hosted link (or localhost); the first visit
+  downloads ~22 MB of models.
 - First run: the viewer grants camera access, enrolls by sitting alone in frame and
   turning their head slightly for ~2 seconds (10 samples), then experiments.
 - Usually one person in front of a laptop camera; the demo is more convincing with a
@@ -48,9 +50,11 @@ running entirely on the viewer's machine with no cloud calls.
 - Settings: pixelate or blur, pixel blocks across face (6–30; above 14 a recognizer could
   still identify the pixelated face in tests), match threshold (default 0.363), padding,
   show boxes and scores.
-- Only face embeddings (128 numbers per sample) are stored, in `data/my_face.npz`. No
-  photos or video are saved. No network calls leave localhost.
-- Measured: ~15–25 ms processing per 720p frame on an Apple-silicon laptop.
+- Only face embeddings (128 numbers per sample) are stored, in the browser's
+  localStorage. No photos or video are saved or uploaded; after the site's own files
+  load, it makes no network requests.
+- Measured in Chrome on an Apple-silicon laptop: ~23 ms detection per frame plus ~30 ms
+  per face recognized; ~30 fps with two faces in frame.
 
 ## Brand Commitments
 

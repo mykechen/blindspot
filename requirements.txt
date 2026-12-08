@@ -6,10 +6,3 @@
 # you do NOT need opencv-contrib-python. Don't install both — they conflict.
 opencv-python>=4.10
 numpy>=1.26
-
-# Video file encoding (facecore/media.py)
-av>=12
-
-# Legacy Streamlit UI (app.py), superseded by server.py
-streamlit>=1.38
-streamlit-webrtc>=0.47

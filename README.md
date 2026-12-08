@@ -101,14 +101,13 @@ facecore/              the original Python pipeline, which the web app was porte
   blur.py              blur and pixelate on a frame-anchored grid
   ascii_art.py         flicker-free ASCII renderer
   effects.py           dither, halftone, thermal, glitch, eye bar
-  live.py              thread-safe live processor used by the server
 scripts/
   build_web_models.py  rebuilds web/models/ (SFace with int8 weights: 39 MB → 10 MB)
   record_demo.py       records docs/demo.gif from a video clip (no webcam needed)
 stage1–3_*.py          the step-by-step build, runnable as OpenCV desktop demos
 ```
 
-The `stage*.py` scripts are the project built up in stages: detection only, then recognition, then blur. Each runs on its own in an OpenCV window (`pip install -r requirements.txt`, `python download_models.py`). `app.py` is an earlier Streamlit version, kept for reference. The privacy numbers above were measured with the Python pipeline; the browser port matches its detections exactly and its embeddings to cosine ≥ 0.99.
+The `stage*.py` scripts are the project built up in stages: detection only, then recognition, then blur. Each runs on its own in an OpenCV window (`pip install -r requirements.txt`, `python download_models.py`). The privacy numbers above were measured with the Python pipeline; the browser port matches its detections exactly and its embeddings to cosine ≥ 0.99.
 
 ## Recording the demo GIF
 
