@@ -14,15 +14,28 @@ const SAMPLES_NEEDED = 10;
 const FRAMES_BETWEEN_SAMPLES = 3;
 const MAX_LOST_FRAMES = 15;
 const REFRESH_FRAMES = 4;             // re-recognize each face at least this often
-const ASSETS = [
-  { key: "wasmBinary", url: new URL("../vendor/ort/ort-wasm-simd-threaded.wasm", import.meta.url) },
-  { key: "detectorModel", url: new URL("../models/yunet_2023mar.onnx", import.meta.url) },
-  { key: "recognizerModel", url: new URL("../models/sface_2021dec_int8w.onnx", import.meta.url) },
-];
+// What each onnxruntime backend downloads. SFace needs its own copy per backend (see
+// web/models/README.md); a browser fetches one set, never both. `bytes` is each file's
+// real size: progress uses it when Content-Length can't be trusted (a host that
+// compresses in transit reports the compressed size, while we count unpacked bytes).
+const asset = (path, bytes) => ({ url: new URL(path, import.meta.url), bytes });
+const ASSETS = {
+  webgpu: {
+    wasmBinary: asset("../vendor/ort/ort-wasm-simd-threaded.asyncify.wasm", 25_499_390),
+    detectorModel: asset("../models/yunet_2023mar.onnx", 232_589),
+    recognizerModel: asset("../models/sface_2021dec_fp16w_gpu.onnx", 19_361_037),
+  },
+  wasm: {
+    wasmBinary: asset("../vendor/ort/ort-wasm-simd-threaded.wasm", 11_905_541),
+    detectorModel: asset("../models/yunet_2023mar.onnx", 232_589),
+    recognizerModel: asset("../models/sface_2021dec_int8w.onnx", 9_821_804),
+  },
+};
 
 export class Engine {
   constructor() {
     this.worker = null;
+    this.backend = null;              // "webgpu" or "wasm" (CPU), once loaded
     this.pending = new Map();
     this.nextId = 1;
     this.canvas = document.createElement("canvas");  // the current frame, unmirrored, with the effect
@@ -41,19 +54,42 @@ export class Engine {
 
   // ---------------------------------------------------------------- loading
 
-  /** Download the runtime and models (with progress), then start the worker. */
+  /**
+   * Download the runtime and models (with progress) and start the worker: on the GPU
+   * (WebGPU) when the browser has one, otherwise on the CPU. If the GPU path fails to
+   * load, start over on the CPU in a fresh worker; a failed WebGPU session can leave
+   * onnxruntime unusable in the worker it ran in.
+   */
   async load(onProgress) {
-    const loaded = new Map();
-    const totals = new Map();
-    const report = () => {
-      const done = [...loaded.values()].reduce((a, b) => a + b, 0);
-      const total = [...totals.values()].reduce((a, b) => a + b, 0);
-      onProgress?.(done, total, totals.size === ASSETS.length);
-    };
-    const buffers = await Promise.all(ASSETS.map(async ({ key, url }) => {
+    const preferred = await preferredBackend();
+    try {
+      await this.start(preferred, onProgress);
+    } catch (error) {
+      if (preferred === "wasm") throw error;
+      console.warn(`Blindspot: WebGPU failed (${error.message}); using the CPU instead.`);
+      this.worker?.terminate();  // null if it failed while downloading
+      this.worker = null;
+      this.failAll(error);
+      await this.start("wasm", onProgress);
+    }
+  }
+
+  /**
+   * onProgress receives { backend, phase, files } as loading goes on:
+   *   phase "download": files = [{ key, loaded, total }] in bytes, updated per chunk
+   *   phase "starting": everything is downloaded; the models are starting up
+   */
+  async start(backend, onProgress) {
+    const assets = Object.entries(ASSETS[backend]);
+    const files = new Map(assets.map(([key, { bytes }]) => [key, { key, loaded: 0, total: bytes }]));
+    const report = (phase = "download") => onProgress?.({ backend, phase, files: [...files.values()] });
+    report();
+    const buffers = await Promise.all(assets.map(async ([key, { url, bytes }]) => {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`couldn't download ${url.pathname} (HTTP ${response.status})`);
-      totals.set(key, Number(response.headers.get("content-length")) || 0);
+      const length = Number(response.headers.get("content-length"));
+      if (length && !response.headers.get("content-encoding")) files.get(key).total = length;
+      else files.get(key).total = bytes;
       const reader = response.body.getReader();
       const chunks = [];
       let received = 0;
@@ -62,22 +98,25 @@ export class Engine {
         if (done) break;
         chunks.push(value);
         received += value.length;
-        loaded.set(key, received);
+        files.get(key).loaded = received;
         report();
       }
-      const bytes = new Uint8Array(received);
+      const buffer = new Uint8Array(received);
       let offset = 0;
-      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-      return [key, bytes.buffer];
+      for (const chunk of chunks) { buffer.set(chunk, offset); offset += chunk.length; }
+      files.get(key).total = received;  // exact, whatever the headers said
+      return [key, buffer.buffer];
     }));
+    report("starting");
 
     this.worker = new Worker(new URL("./vision-worker.js", import.meta.url), { type: "module" });
     this.worker.onmessage = ({ data }) => this.onWorkerMessage(data);
     this.worker.onerror = (event) => this.failAll(new Error(event.message || "the vision worker crashed"));
     const ready = new Promise((resolve, reject) => { this.pending.set("load", { resolve, reject }); });
-    const message = { type: "load", ...Object.fromEntries(buffers) };
+    const message = { type: "load", backend, ...Object.fromEntries(buffers) };
     this.worker.postMessage(message, buffers.map(([, buffer]) => buffer));
-    return ready;
+    await ready;
+    this.backend = backend;
   }
 
   onWorkerMessage(data) {
@@ -250,6 +289,19 @@ export class Engine {
   say(message, isError = false) {
     this.message = message;
     this.messageIsError = isError;
+  }
+}
+
+/**
+ * WebGPU when the browser offers a GPU adapter, else the CPU. ?backend=cpu in the URL
+ * forces the CPU (useful for comparing the two).
+ */
+async function preferredBackend() {
+  if (new URLSearchParams(location.search).get("backend") === "cpu") return "wasm";
+  try {
+    return (await navigator.gpu?.requestAdapter()) ? "webgpu" : "wasm";
+  } catch {
+    return "wasm";
   }
 }
 

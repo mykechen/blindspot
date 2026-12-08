@@ -720,22 +720,183 @@ function closeGuide() {
 
 // ---------------------------------------------------------------- boot
 
-async function begin() {
+// The boot log: while the camera starts and the face models download, the button gives way
+// to typed lines (camera, each file, starting up) and a bar of character cells whose
+// leading edge scrambles like the wordmark. The bar eases toward the real progress, so
+// a cached revisit sweeps through in a moment instead of jumping.
+
+const FILE_LABELS = { wasmBinary: "runtime", detectorModel: "face detector", recognizerModel: "face recognizer" };
+const DOWNLOAD_SHARE = 0.85;  // of the bar; starting the models up fills the rest
+const boot = {
+  lines: new Map(),           // key → { line, value } elements
+  camera: "waiting",          // "waiting" | "ok" | "blocked"
+  progress: null,             // last engine progress event
+  ready: false,               // models loaded
+  failed: false,
+  shown: 0,                   // what the bar shows (0–1), easing toward target()
+  cells: 40,
+  animating: false,
+  lastTick: 0,
+  edgeAt: 0,
+  edge: "▒",
+};
+
+const megabytes = (bytes) => (bytes / 1e6).toFixed(1);
+
+function bootLine(key, label) {
+  const line = document.createElement("p");
+  line.className = "guide-line";
+  const prompt = Object.assign(document.createElement("span"), { className: "prompt", textContent: ">" });
+  const name = Object.assign(document.createElement("span"), { textContent: label });
+  const dots = Object.assign(document.createElement("span"), { className: "dots" });
+  const value = Object.assign(document.createElement("span"), { className: "val" });
+  line.append(prompt, name, dots, value);
+  $("boot-lines").append(line);
+  boot.lines.set(key, { line, name, value });
+}
+
+function setLine(key, text, tone = "") {
+  const entry = boot.lines.get(key);
+  if (!entry) return;
+  entry.value.textContent = text;
+  entry.value.className = `val${tone ? ` ${tone}` : ""}`;
+  entry.line.classList.toggle("is-pending", tone === "pending");
+}
+
+function showBoot() {
+  if (!boot.lines.size) {
+    bootLine("camera", "camera");
+    for (const [key, label] of Object.entries(FILE_LABELS)) bootLine(key, label);
+    bootLine("start", "starting up");
+  }
+  $("boot").hidden = false;
+  boot.cells = bootCellCount();
+  renderBoot();
+  if (!boot.animating) {
+    boot.animating = true;
+    boot.lastTick = performance.now();
+    requestAnimationFrame(tickBoot);
+  }
+}
+
+/** As many cells as fit beside the percentage on this screen. */
+function bootCellCount() {
+  const probe = Object.assign(document.createElement("span"), { textContent: "█".repeat(20) });
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+  $("boot-bar").append(probe);
+  const cellWidth = probe.getBoundingClientRect().width / 20;
+  probe.remove();
+  const room = $("boot").getBoundingClientRect().width - cellWidth * 6;  // "100%" + gap
+  return Math.max(12, Math.min(48, Math.floor(room / cellWidth)));
+}
+
+function target() {
+  if (boot.ready) return 1;
+  const event = boot.progress;
+  if (!event) return 0;
+  if (event.phase === "starting") return DOWNLOAD_SHARE + 0.05;
+  const loaded = event.files.reduce((sum, f) => sum + f.loaded, 0);
+  const total = event.files.reduce((sum, f) => sum + f.total, 0);
+  return total ? Math.min(loaded / total, 1) * DOWNLOAD_SHARE : 0;
+}
+
+function renderBoot() {
+  const event = boot.progress;
+  const where = event ? (event.backend === "webgpu" ? "your gpu" : "your cpu") : null;
+  const runsOn = document.createElement("span");
+  runsOn.className = "runs-on";  // kept on one line when the title wraps
+  if (where) runsOn.append("runs on ", Object.assign(document.createElement("span"), { className: "where", textContent: where }));
+  $("boot-title").replaceChildren("loading face models", ...(where ? [" · ", runsOn] : []));
+
+  const camera = { waiting: ["waiting for permission", "pending"], ok: ["ok", "ok"], blocked: ["blocked", "bad"] };
+  setLine("camera", ...camera[boot.camera]);
+
+  for (const key of Object.keys(FILE_LABELS)) {
+    const file = event?.files.find((f) => f.key === key);
+    if (!file) setLine(key, "--", "pending");
+    else if (event.phase === "starting" || (file.total && file.loaded >= file.total)) setLine(key, `${megabytes(file.total)} MB ok`, "ok");
+    else setLine(key, `${megabytes(file.loaded)}/${megabytes(file.total)} MB`);
+  }
+
+  if (boot.failed) setLine("start", "failed", "bad");
+  else if (boot.ready) setLine("start", "ok", "ok");
+  else if (event?.phase === "starting") setLine("start", event.backend === "webgpu" ? "compiling gpu shaders" : "loading");
+  else setLine("start", "--", "pending");
+}
+
+function drawBootBar() {
+  const filled = Math.min(boot.cells, Math.floor(boot.shown * boot.cells + 1e-6));
+  const done = filled >= boot.cells;
+  const bar = $("boot-bar");
+  bar.querySelector(".boot-fill").textContent = "█".repeat(filled);
+  bar.querySelector(".boot-edge").textContent = done ? "" : boot.edge;
+  bar.querySelector(".boot-rest").textContent = "░".repeat(Math.max(0, boot.cells - filled - 1));
+  const percent = Math.round(boot.shown * 100);
+  bar.querySelector(".boot-pct").textContent = `${percent}%`;
+  bar.setAttribute("aria-valuenow", String(percent));
+  $("boot").classList.toggle("is-done", done && boot.ready);
+}
+
+function tickBoot(now) {
+  const dt = now - boot.lastTick;
+  boot.lastTick = now;
+  const goal = target();
+  // Exponential ease toward the real progress: smooth, never ahead of it.
+  boot.shown = reducedMotion ? goal : boot.shown + (goal - boot.shown) * (1 - Math.exp(-dt / 140));
+  if (goal - boot.shown < 0.002) boot.shown = goal;
+  if (!reducedMotion && now - boot.edgeAt > 70) {
+    boot.edge = SCRAMBLE[(Math.random() * SCRAMBLE.length) | 0];
+    boot.edgeAt = now;
+  }
+  drawBootBar();
+  if ($("boot").hidden) { boot.animating = false; return; }
+  requestAnimationFrame(tickBoot);
+}
+
+/** Resolves once the bar has visibly reached 100%. */
+async function bootFilled() {
+  const started = performance.now();
+  while (boot.shown < 1 && performance.now() - started < 1500) await sleep(30);
+}
+
+function setStartButton(label) {
   const button = $("start");
-  button.disabled = true;
-  button.setAttribute("aria-busy", "true");
-  button.textContent = "[ waiting for camera permission… ]";
+  button.hidden = false;
+  button.disabled = false;
+  button.removeAttribute("aria-busy");
+  button.textContent = label;
+}
+
+async function begin() {
+  $("start").hidden = true;
   $("intro-error").hidden = true;
-  loadModels().catch(() => {});  // download while the camera prompt is open; errors shown later
+  boot.camera = "waiting";
+  showBoot();
+  loadModels().catch(() => {});  // download while the camera prompt is open
   try {
     await startCamera(localStorage.getItem(CAMERA_KEY));
   } catch (error) {
+    boot.camera = "blocked";
+    renderBoot();
     showCameraError(error);
-    button.disabled = false;
-    button.removeAttribute("aria-busy");
-    button.textContent = "[ try again ]";
+    setStartButton("[ try again ]");  // the download keeps going meanwhile
     return;
   }
+  boot.camera = "ok";
+  renderBoot();
+  try {
+    await models;
+  } catch (error) {
+    $("intro-error").textContent = `Couldn't load the face models (${error.message}). Check your connection, then reload the page.`;
+    $("intro-error").hidden = false;
+    setStartButton("[ reload ]");
+    $("start").removeEventListener("click", begin);
+    $("start").addEventListener("click", () => location.reload());
+    return;
+  }
+  await bootFilled();
+  await sleep(reducedMotion ? 0 : 380);  // let "100%" land before the page changes
+
   const intro = $("intro");
   intro.classList.add("is-leaving");
   await sleep(reducedMotion ? 0 : 450);
@@ -743,27 +904,27 @@ async function begin() {
   $("app").hidden = false;
   renderLetterGrid(letterGrid("BLINDSPOT"), () => true, $("mark"));
   engine.settings = { ...state.settings };
-  try {
-    await models;
-  } catch (error) {
-    showFrameError(`couldn't load the face models (${error.message}). check your connection and reload`);
-    return;
-  }
   $("frame-wait-text").textContent = "waiting for first frame";
+  $("s-backend").textContent = engine.backend === "webgpu" ? "gpu" : "cpu";
   updateStatus(engine.status());
   frameLoop();
 }
 
 let models = null;
 
-/** Download the runtime + models once, showing progress where the video will be. */
+/** Download the runtime + models once; progress drives the boot log. */
 function loadModels() {
-  models ??= engine.load((done, total, totalKnown) => {
-    const mb = (bytes) => (bytes / 1e6).toFixed(1);
-    $("frame-wait-text").textContent = totalKnown && total
-      ? `loading face models ${bar(done / total, 10)} ${mb(done)}/${mb(total)} MB`
-      : `loading face models ${mb(done)} MB`;
-  });
+  if (!models) {
+    models = engine.load((event) => {
+      boot.progress = event;
+      renderBoot();
+    });
+    // The models finish on their own schedule, whatever the camera is doing.
+    models.then(
+      () => { boot.ready = true; renderBoot(); },
+      () => { boot.failed = true; renderBoot(); },
+    );
+  }
   return models;
 }
 

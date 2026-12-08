@@ -73,7 +73,7 @@ One monospace stack (`ui-monospace`, SF Mono, Menlo) everywhere, with tabular nu
 
 ## Layout
 
-The intro is only the decoding wordmark and the coral `[ turn on camera ]` button, centred in the viewport (camera errors appear under the button). The app is a grid (top bar, stage, gallery, controls, status line) filling `100dvh`. The video frame keeps the camera's aspect ratio via container units and takes all remaining height. The top bar holds the mark, a note naming the current effect (hidden below 1100px) and the enrollment actions plus `[ x-ray ]` at the right. Controls are one row at desktop widths. Below 760px the page scrolls, and the guide and x-ray panel drop below the video instead of floating over it. The background is a faint dot field on a 12×20 character cell.
+The intro is only the decoding wordmark and the coral `[ turn on camera ]` button, centred in the viewport. Pressing it swaps the button for the boot log (below); errors and a retry button appear under the log. The app is a grid (top bar, stage, gallery, controls, status line) filling `100dvh`. The video frame keeps the camera's aspect ratio via container units and takes all remaining height. The top bar holds the mark, a note naming the current effect (hidden below 1100px) and the enrollment actions plus `[ x-ray ]` at the right. Controls are one row at desktop widths. Below 760px the page scrolls, and the guide and x-ray panel drop below the video instead of floating over it. The background is a faint dot field on a 12×20 character cell.
 
 ## Elevation & Depth
 
@@ -107,7 +107,10 @@ Every corner is square (radius 0). Frames are outlines; there are no cards.
 - Timeline: the last 10 s on a canvas. Your score as a coral line, the best stranger as a mint line, the threshold dashed coral, dotted gridlines at 0, 0.5 and 1, and coasting stretches shaded coral at 14%.
 
 ### Loading and error states
-- While the face models download (~22 MB, first visit only), the frame is covered (72% ground) with a progress line: `loading face models [####------] 9.1/22.0 MB`.
+- **Boot log** (intro, after the button): the camera prompt and the model download (~45 MB with WebGPU, ~22 MB on the CPU; cached after the first visit) run together, shown as guide-style lines: `> camera ...... ok`, one line per file with `9.6/19.4 MB` turning to mint `19.4 MB ok`, and `> starting up` (`compiling gpu shaders` on WebGPU). The title names where the models run: `loading face models · runs on your gpu`.
+- Under it, a bar of `█` cells (bone) and `░` (faint) whose leading cell scrambles through glyphs in coral, like the wordmark decode, with a tabular percentage. Downloads fill 85%, starting up the rest. The bar eases toward real progress (never ahead of it), so a cached revisit sweeps through in a moment. At 100% the bar and percentage turn mint, hold ~0.4s, then the intro blurs out into the app. Reduced motion: no scramble, no easing.
+- A blocked camera turns its line coral and shows the fix plus `[ try again ]`; the download keeps going meanwhile. A failed download marks `starting up` as failed and offers `[ reload ]`.
+- The app only opens once the models are ready, so the frame cover just says `waiting for first frame`.
 - If the models fail to load or stop working, the same cover turns coral and says what broke and to reload. A frozen frame must never look live.
 
 ### Enrollment guide

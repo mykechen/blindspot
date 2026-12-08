@@ -13,7 +13,7 @@ Blindspot is a webcam app that recognizes *you* and anonymizes only your face in
 - **8 effects.** ascii · pixel · blur · dither · halftone · thermal · glitch · eye bar. Pick from a gallery or press keys 1–8.
 - **Steady, not jittery.** The anonymized area follows your face smoothly, holds its position through brief detection misses, and the effects don't flicker.
 - **X-ray mode.** See what the recognizer decides: a live score meter for every face against the match line, and a 10-second timeline of your score that shows it dip when you turn away and the tracker hold the effect in place.
-- **Runs in the browser.** Both face models run on your device with [onnxruntime-web](https://onnxruntime.ai/docs/tutorials/web/) in a Web Worker, at the webcam's full resolution. It's a static site: no server, no upload, no account.
+- **Runs in the browser, on the GPU when it can.** Both face models run on your device with [onnxruntime-web](https://onnxruntime.ai/docs/tutorials/web/) in a Web Worker: on the GPU via WebGPU where the browser supports it, otherwise on the CPU. It's a static site: no server, no upload, no account.
 
 ## How it works
 
@@ -66,7 +66,7 @@ cd blindspot
 python3 server.py
 ```
 
-Then open **http://localhost:8000** in Chrome, Edge or Safari, press **turn on camera**, and follow the enrollment guide. The first visit downloads ~22 MB of models; after that they're cached. Cameras need a secure page, which `localhost` counts as.
+Then open **http://localhost:8000** in Chrome, Edge or Safari, press **turn on camera**, and follow the enrollment guide. The first visit downloads the face models and runtime (~45 MB with WebGPU, ~22 MB on the CPU path); after that they're cached. The status line shows `gpu` or `cpu`; add `?backend=cpu` to the URL to force the CPU. Cameras need a secure page, which `localhost` counts as.
 
 The camera picker under the video switches cameras. Enrollment, the chosen effect and settings are remembered per browser.
 
@@ -84,12 +84,12 @@ Any static host works if it serves `.wasm` as `application/wasm` over HTTPS.
 
 ```
 web/                   the app: a static site (plain HTML, CSS, JS)
-  js/vision-worker.js  YuNet + SFace with onnxruntime-web, in a Web Worker
+  js/vision-worker.js  YuNet + SFace with onnxruntime-web (WebGPU or CPU), in a Web Worker
   js/engine.js         per frame: detect → recognize → track → anonymize; enrollment
   js/tracker.js        smoothing + coasting so the effect stays on your face
   js/effects.js        all 8 effects on a frame-anchored grid
   models/              the two ONNX models (see models/README.md)
-  vendor/ort/          onnxruntime-web (MIT)
+  vendor/ort/          onnxruntime-web, WebGPU and CPU builds (MIT)
 server.py              tiny local static server for web/
 vercel.json            static hosting config and security headers
 facecore/              the original Python pipeline, which the web app was ported from
@@ -102,7 +102,8 @@ facecore/              the original Python pipeline, which the web app was porte
   ascii_art.py         flicker-free ASCII renderer
   effects.py           dither, halftone, thermal, glitch, eye bar
 scripts/
-  build_web_models.py  rebuilds web/models/ (SFace with int8 weights: 39 MB → 10 MB)
+  build_web_models.py  rebuilds web/models/: SFace for the CPU (int8 weights, 10 MB) and
+                       for WebGPU (ops rewritten, float16 weights, 19 MB), output-checked
   record_demo.py       records docs/demo.gif from a video clip (no webcam needed)
 stage1–3_*.py          the step-by-step build, runnable as OpenCV desktop demos
 ```
@@ -123,7 +124,7 @@ python scripts/record_demo.py my_clip.mov
 
 - **One person.** Only one face can be enrolled at a time.
 - **Recognition has limits.** Strong side profiles, heavy occlusion (hand, mask) or very different lighting from enrollment can drop your match score below the threshold. The tracker covers short gaps, not long ones. Use **add angle** to enroll more views.
-- **Speed depends on the device.** Detection takes ~23 ms and recognition ~30 ms per face on an M-series Mac in Chrome; older phones are much slower.
+- **Speed depends on the device.** On an M-series Mac in Chrome, detection takes ~8 ms on the GPU (~20 ms on the CPU) and recognition ~7 ms per face (~28 ms on the CPU). Older phones are much slower, and browsers without WebGPU use the CPU path.
 - **Small faces get less protection.** Cells have a 2 px minimum, so a face far from the camera gets more cells across it than the table above.
 - **Privacy numbers come from a small test set**, against one recognizer (SFace). A stronger or differently trained model may do better. Treat Blindspot as a fun privacy tool, not a guarantee.
 - **The 5 landmarks are coarse.** Effects can follow head tilt but not expressions like an open mouth or a wink.

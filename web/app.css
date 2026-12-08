@@ -94,6 +94,40 @@ p { margin: 0; }
 
 .intro-error { max-width: 52ch; color: var(--you); text-wrap: pretty; }
 
+/* Boot log: the same typed-terminal lines as the enrollment guide, plus a bar of cells. */
+.boot {
+  width: min(34rem, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);  /* lets the dot leaders shrink to fit */
+  gap: 0.2rem;
+  text-align: left;
+  animation: boot-in 0.5s var(--ease-out);
+}
+@keyframes boot-in { from { opacity: 0; filter: blur(4px); transform: translateY(4px); } }
+.boot-title { color: var(--ink-dim); margin-bottom: 0.5rem; }
+.boot-title .where { color: var(--ink); }
+.boot-title .runs-on { white-space: nowrap; }
+.boot-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+.boot .val { color: var(--ink-dim); }
+.boot .val.ok { color: var(--others); }
+.boot .val.bad { color: var(--you); }
+.boot .guide-line.is-pending { color: var(--ink-dim); }
+.boot-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5ch;
+  margin-top: 1rem;
+  white-space: pre;
+  line-height: 1;
+}
+.boot-cells { overflow: hidden; }
+.boot-fill { color: var(--ink); }
+.boot-edge { color: var(--you); }
+.boot-rest { color: var(--ink-faint); }
+.boot-pct { min-width: 4ch; text-align: right; color: var(--ink); }
+.boot.is-done .boot-fill { color: var(--others); }
+.boot.is-done .boot-pct { color: var(--others); }
+
 /* ---------- app ---------- */
 
 .app {

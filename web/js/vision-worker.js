@@ -6,7 +6,12 @@
 // checked against them in Python: the decode matches OpenCV exactly on the same input,
 // and alignment + embedding match to cosine 1.0000.
 
-import * as ort from "../vendor/ort/ort.wasm.min.mjs";
+// onnxruntime-web is imported in load(): the WebGPU and CPU builds are different files,
+// and the engine tells the worker which one this browser gets.
+const RUNTIMES = {
+  webgpu: "../vendor/ort/ort.webgpu.min.mjs",
+  wasm: "../vendor/ort/ort.wasm.min.mjs",
+};
 
 const DETECT_SIZE = 640;          // the YuNet export has a fixed 640×640 input
 const STRIDES = [8, 16, 32];
@@ -17,6 +22,7 @@ const REFERENCE_POINTS = [
   [38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041],
 ];
 
+let ort = null;
 let detector = null;
 let recognizer = null;
 const letterboxCanvas = new OffscreenCanvas(DETECT_SIZE, DETECT_SIZE);
@@ -51,7 +57,7 @@ self.onmessage = async ({ data }) => {
   } catch (error) {
     data.bitmap?.close?.();
     release();
-    self.postMessage({ type: "error", id: data.id, message: String(error?.message ?? error) });
+    self.postMessage({ type: "error", id: data.id, message: describe(error) });
   }
 };
 
@@ -60,15 +66,27 @@ function release() {
   held = null;
 }
 
-async function load({ wasmBinary, detectorModel, recognizerModel }) {
+// onnxruntime's WebAssembly code throws C++ exceptions as bare numbers.
+function describe(error) {
+  if (typeof error === "number") return `onnxruntime internal error (${error})`;
+  return String(error?.message ?? error);
+}
+
+async function load({ backend, wasmBinary, detectorModel, recognizerModel }) {
+  if (!(backend in RUNTIMES)) throw new Error(`unknown backend ${backend}`);
+  ort = await import(RUNTIMES[backend]);
   ort.env.wasm.wasmPaths = new URL("../vendor/ort/", import.meta.url).href;
   ort.env.wasm.wasmBinary = wasmBinary;
   // One thread: onnxruntime's thread pool hangs when started from inside a worker, and
-  // both models fit comfortably in a frame on one core.
+  // both models fit comfortably in a frame on one core (or run on the GPU).
   ort.env.wasm.numThreads = 1;
-  const options = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
+  const options = { executionProviders: [backend], graphOptimizationLevel: "all" };
   detector = await ort.InferenceSession.create(detectorModel, options);
   recognizer = await ort.InferenceSession.create(recognizerModel, options);
+  // Run each model once now: a backend that loads but can't run fails here, where the
+  // engine can still fall back, and the GPU compiles its shaders before the first frame.
+  await detector.run({ input: new ort.Tensor("float32", new Float32Array(3 * DETECT_SIZE * DETECT_SIZE), [1, 3, DETECT_SIZE, DETECT_SIZE]) });
+  await recognizer.run({ data: new ort.Tensor("float32", new Float32Array(3 * ALIGNED * ALIGNED), [1, 3, ALIGNED, ALIGNED]) });
 }
 
 // ------------------------------------------------------------------ detection

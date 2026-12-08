@@ -13,8 +13,16 @@
   <section class="intro" id="intro" aria-labelledby="wordmark-label">
     <h1 class="sr-only" id="wordmark-label">Blindspot</h1>
     <pre class="wordmark" id="wordmark" aria-hidden="true"></pre>
-    <button class="cta" id="start" type="button">[ turn on camera ]</button>
+    <!-- Boot log: replaces the button while the camera starts and the models download.
+         The button comes after it in the markup so a retry shows below the log. -->
+    <div class="boot" id="boot" hidden>
+      <p class="boot-title" id="boot-title">loading face models</p>
+      <div class="boot-lines" id="boot-lines"></div>
+      <p class="boot-bar" id="boot-bar" role="progressbar" aria-label="Loading face models"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="boot-cells" aria-hidden="true"><span class="boot-fill"></span><span class="boot-edge"></span><span class="boot-rest"></span></span><span class="boot-pct" aria-hidden="true">0%</span></p>
+    </div>
     <p class="intro-error" id="intro-error" role="alert" hidden></p>
+    <button class="cta" id="start" type="button">[ turn on camera ]</button>
   </section>
 
   <!-- Live app -->
@@ -101,6 +109,7 @@
       <span id="s-res">----×---</span>
       <span id="s-fps">-- fps</span>
       <span id="s-ms">-- ms</span>
+      <span id="s-backend" title="where the face models run">--</span>
       <span id="s-faces">0 faces</span>
       <span id="s-you">you: not enrolled</span>
       <span class="s-end">runs in your browser · nothing is uploaded</span>
