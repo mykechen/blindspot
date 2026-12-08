@@ -31,7 +31,7 @@ The tricks:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
@@ -49,7 +49,6 @@ class Candidate:
     face: Face
     similarity: float | None
     is_me: bool
-    embedding: np.ndarray | None = field(default=None, compare=False, repr=False)  # for the face-space map
 
 
 @dataclass(frozen=True)

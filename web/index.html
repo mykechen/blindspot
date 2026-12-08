@@ -45,14 +45,14 @@
         <canvas id="view" aria-label="Your camera, with your face anonymized"></canvas>
         <p class="frame-tag frame-tag--tl" id="tag-cam">cam --</p>
         <p class="frame-tag frame-tag--tr">mirrored</p>
-        <aside class="xray" id="xray" aria-label="Face space map" hidden>
-          <p class="xray-title">face space</p>
-          <div class="xray-plot">
-            <canvas id="xray-map" aria-label="Each face as a dot: the closer to the centre, the more the AI thinks it looks like you"></canvas>
-            <p class="xray-empty" id="xray-empty">enroll to see where your face lands</p>
+        <aside class="xray" id="xray" aria-label="Recognition x-ray" hidden>
+          <p class="xray-title">x-ray <span class="xray-sub">what the recognizer sees</span></p>
+          <div class="xray-meters" id="xray-meters" role="list" aria-live="off"></div>
+          <div class="xray-timeline">
+            <canvas id="xray-timeline" aria-label="Your match score over the last 10 seconds"></canvas>
+            <p class="xray-axis" aria-hidden="true"><span>10s ago</span><span>now</span></p>
           </div>
-          <p class="xray-caption">Distance from the centre = how different the AI thinks a face is from you. Inside the <span class="you">coral ring</span> counts as you.</p>
-          <p class="xray-legend"><span class="you">■</span> you <span class="others">■</span> others <span class="refs">·</span> enrollment</p>
+          <p class="xray-caption">Score: how alike a face is to your enrollment, 1 = identical. Right of the <span class="you">|</span> counts as you. <span class="hold">Shaded</span>: no match, so the effect holds your last position.</p>
         </aside>
         <p class="frame-wait" id="frame-wait" role="status"><span id="frame-wait-text">waiting for first frame</span><span class="blink">_</span></p>
 

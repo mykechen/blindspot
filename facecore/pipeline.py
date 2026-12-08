@@ -119,9 +119,8 @@ class FaceBlurPipeline:
         threshold = self.settings.match_threshold
         candidates = []
         for face in faces:
-            embedding = self.recognizer.embed(frame_bgr, face)
-            similarity = best_similarity(embedding, self.references)
-            candidates.append(Candidate(face, similarity, similarity >= threshold, embedding))
+            similarity = best_similarity(self.recognizer.embed(frame_bgr, face), self.references)
+            candidates.append(Candidate(face, similarity, similarity >= threshold))
         return candidates
 
     def _draw(self, image, candidates, track: TrackResult, mirror: bool, width: int) -> None:

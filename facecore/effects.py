@@ -7,7 +7,8 @@ private on its own: a face recognizer still matched a test face through it.
 
 Pose from 5 landmarks (eye bar only): YuNet gives eyes, nose tip and mouth corners; the
 eye bar follows the line through the eyes, so it tilts when you tilt your head.
-Landmarks jitter by a pixel or two between frames, so they are smoothed like the box.
+Landmarks jitter by a pixel or two between frames, so they are smoothed like the box,
+and small tilts are ignored (see _LEVEL_DEADZONE).
 When the tracker coasts (no detection this frame), the last pose is reused.
 """
 
@@ -27,6 +28,10 @@ NOT_PRIVATE = ("eyebar",)
 Box = tuple[int, int, int, int]
 
 _LANDMARK_SMOOTHING = 0.45   # weight of the new frame's landmarks
+# Eye-line angles under this are treated as level. Webcams sit above the eyes, heads rest a
+# few degrees off, and eye landmarks jitter by a pixel or two: following all of that makes
+# the bar look permanently crooked. Past the dead zone the bar tilts, without a jump.
+_LEVEL_DEADZONE = math.radians(7)
 _SMOOTHING = 0.4             # weight of the new frame for per-cell brightness memory
 _PRIVATE_BLOCKS = 9          # cells across the face for the glitch base
 # Cells across the face per effect: the finest grid that is no more recognizable than
@@ -180,7 +185,8 @@ class FaceEffects:
         (left, right), middle = eyes, eyes.mean(axis=0)
         dx, dy = right - left
         eye_distance = max(math.hypot(dx, dy), 1.0)
-        roll = math.atan2(dy, dx)
+        raw_roll = math.atan2(dy, dx)
+        roll = math.copysign(max(abs(raw_roll) - _LEVEL_DEADZONE, 0.0), raw_roll)
         half_length, half_height = eye_distance * 1.3, eye_distance * 0.32
         cos, sin = math.cos(roll), math.sin(roll)
         corners = [middle + np.array([u * cos - v * sin, u * sin + v * cos])

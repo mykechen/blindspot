@@ -470,95 +470,148 @@ function drawFrame(bitmap, meta) {
   state.meta = meta;
   if (meta && state.showLabels) drawOverlays(meta);
   if (meta) updateReadouts(meta);
-  if (meta && state.xray) drawFaceSpace(meta.space);
+  if (meta) recordHistory(meta);
+  if (meta && state.xray) renderXray(meta);
 }
 
-// ---------------------------------------------------------------- x-ray: face space map
+// ---------------------------------------------------------------- x-ray: match meters + timeline
 //
-// The server places every face on a radar centred on you. Distance from the centre is
-// exactly 1 − match score, so the threshold is a ring; the angle is only a projection
-// that spreads dots apart (see facecore/face_space.py).
+// Shows what the recognizer decides, in its own number: each face's similarity to your
+// enrollment (1 = identical) against the match line, plus your score over the last 10 s,
+// so you can watch it dip when you turn away and the tracker hold the effect in place.
 
 const XRAY_KEY = "blindspot.xray";
-const MAP_MAX_RADIUS = 1.2;   // must match face_space.MAX_RADIUS
-const TRAIL_MS = 1500;
-const mapCanvas = $("xray-map");
-const mapContext = mapCanvas.getContext("2d");
-const trail = [];             // {x, y, isMe, t}
+const METER_CELLS = 16;
+const MAX_METERS = 4;
+const HISTORY_MS = 10_000;
+const timelineCanvas = $("xray-timeline");
+const timelineContext = timelineCanvas.getContext("2d");
+const history = [];  // {t, you: score | null, others: best stranger score | null, holding}
 
 function setXray(open) {
   state.xray = open;
   localStorage.setItem(XRAY_KEY, open ? "1" : "0");
   $("xray").hidden = !open;
   $("xray-toggle").setAttribute("aria-pressed", String(open));
-  trail.length = 0;
 }
 
-function drawFaceSpace(space) {
-  const size = Math.round(mapCanvas.clientWidth * devicePixelRatio);
-  if (!size) return;
-  if (mapCanvas.width !== size) { mapCanvas.width = size; mapCanvas.height = size; }
-  $("xray-empty").hidden = Boolean(space);
-  const ctx = mapContext;
-  ctx.clearRect(0, 0, size, size);
-  if (!space) return;
+function recordHistory(meta) {
+  const now = performance.now();
+  const me = meta.faces.find((face) => face.isMe && face.similarity != null);
+  const others = meta.faces.filter((face) => !face.isMe && face.similarity != null);
+  history.push({
+    t: now,
+    you: me ? me.similarity : null,
+    others: others.length ? Math.max(...others.map((face) => face.similarity)) : null,
+    holding: meta.track?.state === "coasting",
+  });
+  while (history.length && now - history[0].t > HISTORY_MS) history.shift();
+}
 
-  const px = devicePixelRatio;
-  const center = size / 2;
-  const scale = (size / 2 - 10 * px) / MAP_MAX_RADIUS;
-  const at = ([x, y]) => [center + x * scale, center + y * scale];
+/** `[####|####----]` with the match line as `|`; scores below 0 show as empty. */
+function meterHtml(score, threshold, tone) {
+  const filled = Math.round(Math.min(Math.max(score ?? 0, 0), 1) * METER_CELLS);
+  const tick = Math.min(Math.round(threshold * METER_CELLS), METER_CELLS - 1);
+  let cells = "";
+  for (let i = 0; i < METER_CELLS; i++) {
+    if (i === tick) cells += `<span class="tick">|</span>`;
+    else cells += i < filled ? `<span class="${tone}">#</span>` : `<span class="rest">-</span>`;
+  }
+  return `<span class="rest">[</span>${cells}<span class="rest">]</span>`;
+}
 
-  // Distance rings drawn as dotted circles, like the page's character-cell field.
-  ctx.fillStyle = "rgba(232, 226, 208, 0.22)";
-  for (const r of [0.25, 0.5, 0.75, 1.0]) {
-    const steps = Math.round(28 * r) + 8;
-    for (let i = 0; i < steps; i++) {
-      const a = (i / steps) * Math.PI * 2;
-      ctx.fillRect(center + Math.cos(a) * r * scale - px / 2, center + Math.sin(a) * r * scale - px / 2, px, px);
+function renderMeters(meta) {
+  const enrolled = (state.status?.enrolledSamples ?? 0) > 0;
+  const threshold = state.settings.threshold;
+  const rows = [];
+  if (!enrolled) {
+    meta.faces.slice(0, MAX_METERS).forEach((_, i) => rows.push(
+      `<span class="meter-name">face ${i + 1}</span><span class="meter-note">found · enroll to score</span>`));
+  } else {
+    const faces = [...meta.faces].sort((a, b) => (b.isMe - a.isMe) || ((b.similarity ?? -1) - (a.similarity ?? -1)));
+    for (const face of faces.slice(0, MAX_METERS)) {
+      const tone = face.isMe ? "you" : "others";
+      rows.push(`<span class="meter-name ${tone}">${face.isMe ? "you" : "not you"}</span>`
+        + `<span class="meter-bar">${meterHtml(face.similarity, threshold, tone)}</span>`
+        + `<span class="meter-value">${fmt(face.similarity)}</span>`);
+    }
+    if (meta.track?.state === "coasting" && !meta.faces.some((face) => face.isMe)) {
+      rows.unshift(`<span class="meter-name you">you</span><span class="meter-note">no match this frame · holding</span>`);
     }
   }
+  if (!rows.length) rows.push(`<span class="meter-note">no faces in view</span>`);
+  $("xray-meters").innerHTML = rows.map((row) => `<p class="meter" role="listitem">${row}</p>`).join("");
+}
 
-  // The match line: inside this ring the app decides "that's you".
-  const matchRadius = (1 - space.threshold) * scale;
+function drawTimeline() {
+  const px = devicePixelRatio;
+  const width = Math.round(timelineCanvas.clientWidth * px);
+  const height = Math.round(timelineCanvas.clientHeight * px);
+  if (!width || !height) return;
+  if (timelineCanvas.width !== width || timelineCanvas.height !== height) {
+    timelineCanvas.width = width;
+    timelineCanvas.height = height;
+  }
+  const ctx = timelineContext;
+  ctx.clearRect(0, 0, width, height);
+  const now = performance.now();
+  const pad = 2 * px;
+  const xAt = (t) => ((t - (now - HISTORY_MS)) / HISTORY_MS) * width;
+  const yAt = (score) => pad + (1 - Math.min(Math.max(score, 0), 1)) * (height - pad * 2);
+
+  // Holding stretches: the recognizer lost you, the tracker keeps the effect in place.
+  ctx.fillStyle = "rgba(255, 90, 54, 0.14)";
+  for (let i = 0; i < history.length; i++) {
+    if (!history[i].holding) continue;
+    const next = history[i + 1]?.t ?? now;
+    ctx.fillRect(xAt(history[i].t), 0, Math.max(xAt(next) - xAt(history[i].t), px), height);
+  }
+
+  // Quarter gridlines as dots, like the page's character-cell field.
+  ctx.fillStyle = "rgba(232, 226, 208, 0.18)";
+  for (const level of [0, 0.5, 1]) {
+    for (let x = 0; x < width; x += 6 * px) ctx.fillRect(x, yAt(level) - px / 2, px, px);
+  }
+
+  // The match line.
+  const threshold = state.settings.threshold;
   ctx.strokeStyle = COLORS.you;
-  ctx.lineWidth = 1.5 * px;
+  ctx.lineWidth = px;
+  ctx.setLineDash([4 * px, 3 * px]);
   ctx.beginPath();
-  ctx.arc(center, center, matchRadius, 0, Math.PI * 2);
+  ctx.moveTo(0, yAt(threshold));
+  ctx.lineTo(width, yAt(threshold));
   ctx.stroke();
+  ctx.setLineDash([]);
+
+  const plot = (key, color, alpha) => {
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1.5 * px;
+    ctx.beginPath();
+    let drawing = false;
+    for (const point of history) {
+      if (point[key] == null) { drawing = false; continue; }
+      const x = xAt(point.t);
+      const y = yAt(point[key]);
+      if (drawing) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      drawing = true;
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  plot("others", COLORS.others, 0.8);
+  plot("you", COLORS.you, 1);
+
   ctx.font = `${10 * px}px ui-monospace, "SF Mono", Menlo, monospace`;
   ctx.fillStyle = COLORS.you;
-  ctx.fillText(`match line ${space.threshold.toFixed(2)}`, center + 4 * px, center - matchRadius - 4 * px);
+  ctx.textBaseline = "bottom";
+  ctx.fillText(`match ${threshold.toFixed(2)}`, 3 * px, yAt(threshold) - 2 * px);
+}
 
-  // Your enrollment samples.
-  ctx.fillStyle = COLORS.ink;
-  for (const ref of space.refs) {
-    const [x, y] = at(ref);
-    ctx.fillRect(x - 1.5 * px, y - 1.5 * px, 3 * px, 3 * px);
-  }
-
-  // Live faces, with a short fading trail so movement reads as motion.
-  const now = performance.now();
-  for (const face of space.faces) trail.push({ xy: face.xy, isMe: face.isMe, t: now });
-  while (trail.length && now - trail[0].t > TRAIL_MS) trail.shift();
-  for (const point of trail) {
-    const age = (now - point.t) / TRAIL_MS;
-    const [x, y] = at(point.xy);
-    ctx.globalAlpha = 0.35 * (1 - age);
-    ctx.fillStyle = point.isMe ? COLORS.you : COLORS.others;
-    ctx.fillRect(x - 2 * px, y - 2 * px, 4 * px, 4 * px);
-  }
-  ctx.globalAlpha = 1;
-  for (const face of space.faces) {
-    const [x, y] = at(face.xy);
-    const color = face.isMe ? COLORS.you : COLORS.others;
-    ctx.fillStyle = color;
-    ctx.fillRect(x - 4 * px, y - 4 * px, 8 * px, 8 * px);
-    const label = `${face.isMe ? "you" : "not you"} ${face.similarity.toFixed(2)}`;
-    // Right of the dot normally; left of it near the right edge so it isn't cut off.
-    const width = ctx.measureText(label).width;
-    const labelX = x + 7 * px + width > size ? x - 7 * px - width : x + 7 * px;
-    ctx.fillText(label, labelX, y + 4 * px);
-  }
+function renderXray(meta) {
+  renderMeters(meta);
+  drawTimeline();
 }
 
 // ---------------------------------------------------------------- overlays

@@ -105,8 +105,10 @@ Every corner is square (radius 0). Frames are outlines; there are no cards.
 ### Overlays (canvas)
 - Faces get corner brackets with a label chip on a ground-coloured background. You: coral, "you · hidden · 0.97". Others: mint, "not you · 0.12". Coasting: dashed coral rectangle, "you · holding last position". Enrolling: coral brackets with a character progress bar.
 
-### X-ray panel (face space map)
-- Toggled by `[ x-ray ]` in the top bar (inverted when on, remembered). Floats over the video's top-right like the guide (90% ground, same shadow). The radar is drawn on canvas: distance rings as dotted circles, the match line as the one solid coral ring, enrollment samples as 3px bone squares, live faces as 8px squares (coral you, mint others) with 1.5s fading trails. Distance from the centre is exactly 1 − match score; the angle is only a projection. Keep it that way so the ring stays truthful.
+### X-ray panel (match meters + timeline)
+- Toggled by `[ x-ray ]` in the top bar (inverted when on, remembered). Floats over the video's top-right like the guide (90% ground, same shadow); below 760px it sits under the video. It shows the recognizer's own number, cosine similarity to the enrollment (1 = identical), never a derived picture.
+- Meters: one row per face, you first: `you  [######|#####----] 0.82`. 16 cells, `#` in coral (you) or mint (others), `-` faint, and the match threshold as a bold coral `|`. Before enrollment, rows read "face 1 found · enroll to score"; while coasting, "you: no match this frame · holding".
+- Timeline: the last 10 s on a canvas. Your score as a coral line, the best stranger as a mint line, the threshold dashed coral, dotted gridlines at 0, 0.5 and 1, and coasting stretches shaded coral at 14%.
 
 ### Offline state
 - If the server connection drops, the frame is covered (72% ground) with a coral line saying the server is offline, how to start it, and that it is retrying. It clears on reconnect; a frozen frame must never look live.

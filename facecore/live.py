@@ -15,7 +15,6 @@ from pathlib import Path
 import numpy as np
 
 from facecore.detector import FaceDetector
-from facecore.face_space import FaceSpace
 from facecore.enrollment import (
     DEFAULT_ENROLLMENT_PATH,
     LiveEnrollmentSession,
@@ -70,8 +69,6 @@ class LiveBlurProcessor:
         self._track_state = "lost"
         self._revision = 0
         self._frame_size: tuple[int, int] | None = None
-        self._space: FaceSpace | None = None
-        self._space_for: np.ndarray | None = None  # the references array the map was built from
 
     # ---- called from the UI thread -------------------------------------------------
 
@@ -153,33 +150,8 @@ class LiveBlurProcessor:
                     "box": display_box(result.track.box) if result.track.box else None,
                 },
                 "enrollBox": display_box(session_box) if session_box else None,
-                "space": self._face_space_info(result.candidates, tracked),
             }
             return result.image, info
-
-    def _face_space_info(self, candidates, tracked) -> dict | None:
-        """Radar positions for the face-space map; None until you're enrolled."""
-        references = self._pipeline.references
-        if len(references) == 0:
-            return None
-        if self._space_for is not references:  # enrollment changed: rebuild the map's axes
-            self._space, self._space_for = FaceSpace(references), references
-        space = self._space
-
-        def point(xy):
-            return [round(float(v), 4) for v in xy]
-
-        faces = []
-        for c in candidates:
-            if c.embedding is None:
-                continue
-            x, y, similarity = space.place(c.embedding)
-            faces.append({"xy": point((x, y)), "similarity": round(similarity, 3), "isMe": c.face is tracked})
-        return {
-            "refs": [point(p) for p in space.reference_points],
-            "faces": faces,
-            "threshold": round(self._pipeline.settings.match_threshold, 3),
-        }
 
     def _advance_enrollment(self, frame_bgr: np.ndarray, faces) -> None:
         if self._pending_enrollment is not None:

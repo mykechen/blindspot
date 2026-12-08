@@ -12,7 +12,7 @@ Blindspot is a local webcam app that recognizes *you* and anonymizes only your f
 - **Enroll in about 5 seconds.** Sit alone in frame, press enroll, turn your head slightly. No photo uploads.
 - **8 effects.** ascii · pixel · blur · dither · halftone · thermal · glitch · eye bar. Pick from a gallery or press keys 1–8.
 - **Steady, not jittery.** The anonymized area follows your face smoothly, holds its position through brief detection misses, and the effects don't flicker.
-- **X-ray mode.** A live "face space" radar shows how the AI sees every face: your dot sits inside the match ring, strangers land far outside it.
+- **X-ray mode.** See what the recognizer decides: a live score meter for every face against the match line, and a 10-second timeline of your score that shows it dip when you turn away and the tracker hold the effect in place.
 - **Full resolution.** The browser sends frames at the webcam's real 1280×720 over a local WebSocket, with no streaming downscale.
 
 ## How it works
@@ -92,7 +92,6 @@ facecore/
   blur.py              blur and pixelate on a frame-anchored grid
   ascii_art.py         flicker-free ASCII renderer
   effects.py           dither, halftone, thermal, glitch, eye bar
-  face_space.py        the x-ray radar's geometry
   live.py              thread-safe live processor used by the server
 scripts/record_demo.py records docs/demo.gif from a video clip (no webcam needed)
 stage1–3_*.py          the step-by-step build, runnable as OpenCV desktop demos
