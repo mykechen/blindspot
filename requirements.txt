@@ -1,13 +1,11 @@
+# For the Python side only: the stage*.py demos, scripts/ and tests. The web app
+# itself runs in the browser and needs none of this.
+#
 # Core computer vision. YuNet 2023mar needs OpenCV >= 4.8.
 # FaceDetectorYN and FaceRecognizerSF ship in the standard opencv-python wheel;
 # you do NOT need opencv-contrib-python. Don't install both — they conflict.
 opencv-python>=4.10
 numpy>=1.26
-
-# Blindspot web app (server.py): local server + WebSocket for webcam frames
-fastapi>=0.115
-uvicorn>=0.30
-websockets>=12
 
 # Video file encoding (facecore/media.py)
 av>=12

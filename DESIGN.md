@@ -106,8 +106,9 @@ Every corner is square (radius 0). Frames are outlines; there are no cards.
 - Meters: one row per face, you first: `you  [######|#####----] 0.82`. 16 cells, `#` in coral (you) or mint (others), `-` faint, and the match threshold as a bold coral `|`. Before enrollment, rows read "face 1 found · enroll to score"; while coasting, "you: no match this frame · holding".
 - Timeline: the last 10 s on a canvas. Your score as a coral line, the best stranger as a mint line, the threshold dashed coral, dotted gridlines at 0, 0.5 and 1, and coasting stretches shaded coral at 14%.
 
-### Offline state
-- If the server connection drops, the frame is covered (72% ground) with a coral line saying the server is offline, how to start it, and that it is retrying. It clears on reconnect; a frozen frame must never look live.
+### Loading and error states
+- While the face models download (~22 MB, first visit only), the frame is covered (72% ground) with a progress line: `loading face models [####------] 9.1/22.0 MB`.
+- If the models fail to load or stop working, the same cover turns coral and says what broke and to reload. A frozen frame must never look live.
 
 ### Enrollment guide
 - Terminal lines (`> camera ...... ok`) over the lower-left of the video, with a live face count, a progress bar `[####------] 4/10` and the coral enroll button.

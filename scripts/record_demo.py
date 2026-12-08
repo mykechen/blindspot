@@ -6,9 +6,9 @@
 
 How it works:
 1. The person to hide is enrolled straight from the clip (frames where exactly one face
-   is visible; or from --enroll-from), into a throwaway file. Your real enrollment in
-   data/ is never read or touched, and the GIF never shows the face un-hidden.
-2. A private Blindspot server starts on its own port with that throwaway enrollment.
+   is visible; or from --enroll-from). The enrollment goes into the headless browser's
+   own localStorage only, so the GIF never shows the face un-hidden.
+2. The static server (server.py) starts on its own port.
 3. Headless Chromium plays the clip as its "webcam" (Chrome's fake-capture flags), and a
    script walks the UI: intro, effect gallery, x-ray, while screenshots are taken.
 4. ffmpeg turns the screenshots into a GIF with a shared palette.
@@ -19,6 +19,7 @@ Requires ffmpeg on PATH.
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -34,7 +35,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from facecore.detector import FaceDetector  # noqa: E402
-from facecore.enrollment import save_enrollment  # noqa: E402
 from facecore.recognizer import FaceRecognizer  # noqa: E402
 
 VIEWPORT = {"width": 1280, "height": 800}
@@ -78,13 +78,12 @@ def read_frames(path: Path, every: int = 3, limit: int = 600) -> list[np.ndarray
     return frames
 
 
-def enroll_from_clip(path: Path, out: Path) -> None:
-    """Embed the face from frames that show exactly one person. The app mirrors frames
-    before processing them, so enrollment does too."""
+def enroll_from_clip(path: Path) -> list[list[float]]:
+    """Embed the face from frames that show exactly one person. The web app analyzes
+    frames unmirrored (it only mirrors the picture it shows), so enrollment does too."""
     detector, recognizer = FaceDetector(score_threshold=0.6), FaceRecognizer()
     candidates = []
     for frame in read_frames(path):
-        frame = cv2.flip(frame, 1)
         faces = detector.detect(frame)
         if len(faces) == 1 and faces[0].score >= 0.85:
             candidates.append((frame, faces[0]))
@@ -93,15 +92,15 @@ def enroll_from_clip(path: Path, out: Path) -> None:
             "start the clip with the person alone, or pass --enroll-from")
     picks = np.linspace(0, len(candidates) - 1, min(ENROLL_SAMPLES, len(candidates))).astype(int)
     embeddings = np.stack([recognizer.embed(*candidates[i]) for i in picks])
-    save_enrollment(embeddings, out)
     print(f"enrolled {len(embeddings)} samples from {path.name}")
+    return [[round(float(v), 6) for v in e] for e in embeddings]
 
 
 # ---------------------------------------------------------------- 2. server
 
-def start_server(port: int, enrollment: Path) -> subprocess.Popen:
+def start_server(port: int) -> subprocess.Popen:
     server = subprocess.Popen(
-        [sys.executable, str(ROOT / "server.py"), "--port", str(port), "--enrollment", str(enrollment)],
+        [sys.executable, str(ROOT / "server.py"), "--port", str(port)],
         cwd=ROOT,
     )
     deadline = time.monotonic() + 30
@@ -134,10 +133,11 @@ def run_action(page, action: str) -> None:
         return
     if action == "start":
         page.click("#start")
-        # #frame-wait starts out hidden inside the hidden app, so wait for a real frame.
+        # #frame-wait starts out hidden inside the hidden app, so wait for a real frame
+        # (the first run downloads ~22 MB of models).
         page.wait_for_function(
             "!document.getElementById('app').hidden && document.getElementById('frame-wait').hidden",
-            timeout=20_000,
+            timeout=90_000,
         )
         page.wait_for_timeout(1200)  # let the tracker settle on the face
     elif action.startswith("effect:"):
@@ -147,7 +147,8 @@ def run_action(page, action: str) -> None:
         page.click('[data-method="ascii"]')
 
 
-def record(port: int, mjpeg: Path, frames_dir: Path, fps: float) -> list[tuple[Path, float]]:
+def record(port: int, mjpeg: Path, enrollment: list[list[float]], frames_dir: Path,
+           fps: float) -> list[tuple[Path, float]]:
     from playwright.sync_api import sync_playwright  # optional dev dependency
 
     shots: list[tuple[Path, float]] = []
@@ -164,6 +165,8 @@ def record(port: int, mjpeg: Path, frames_dir: Path, fps: float) -> list[tuple[P
             navigator.mediaDevices.enumerateDevices = async () => (await enumerate()).map((d) =>
                 d.kind === "videoinput" ? { kind: d.kind, deviceId: d.deviceId, groupId: d.groupId, label: "camera" } : d);
         """)
+        # The app reads its enrollment from localStorage; this profile is thrown away after.
+        page.add_init_script(f"localStorage.setItem('blindspot.enrollment', {json.dumps(json.dumps(enrollment))});")
         page.goto(f"http://localhost:{port}/")
 
         def hold(seconds: float) -> None:
@@ -219,14 +222,13 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="blindspot-demo-") as tmp:
         work = Path(tmp)
-        enrollment = work / "demo_face.npz"
-        enroll_from_clip(args.enroll_from or args.clip, enrollment)
+        enrollment = enroll_from_clip(args.enroll_from or args.clip)
         to_mjpeg(args.clip, work / "camera.mjpeg")
         frames_dir = work / "frames"
         frames_dir.mkdir()
-        server = start_server(args.port, enrollment)
+        server = start_server(args.port)
         try:
-            shots = record(args.port, work / "camera.mjpeg", frames_dir, args.fps)
+            shots = record(args.port, work / "camera.mjpeg", enrollment, frames_dir, args.fps)
         finally:
             server.terminate()
             server.wait(timeout=10)

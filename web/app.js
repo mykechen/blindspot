@@ -1,9 +1,12 @@
 // Blindspot client.
 //
-// The browser owns the camera (so we get the real 1280×720, not a downscaled stream),
-// sends each frame to the local Python server as a JPEG over a WebSocket, and draws the
-// anonymized frame that comes back. One frame is in flight at a time: we send the next
-// only after the previous reply arrives, so latency never builds up.
+// Everything runs in this browser: the camera frame goes to a Web Worker that runs the
+// face models (js/vision-worker.js), the engine matches faces against your enrollment,
+// tracks you and draws the effect (js/engine.js), and this file draws the result plus
+// the UI. Only processed frames are ever shown, one at a time, so your face never
+// appears un-hidden while the models catch up.
+
+import { Engine } from "./js/engine.js";
 
 const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -13,8 +16,6 @@ const CAMERA_KEY = "blindspot.camera";
 const MAX_PRIVATE_CELLS = 14;
 const MIN_CELLS = 6;
 const MAX_CELLS = 30;
-const JPEG_QUALITY = 0.85;
-const RECONNECT_MS = 2000;
 
 // The effect gallery. Every effect is tested to stop the face recognizer from matching you.
 // Icons are 5×3 character drawings, in keeping with the rest of the page.
@@ -41,11 +42,8 @@ const state = {
   settings: loadSettings(),
   showLabels: true,
   stream: null,
-  socket: null,
   running: false,
-  pendingMeta: null,
-  frameWaiter: null,
-  status: null,         // last status from the server
+  status: null,         // last status from the engine
   meta: null,           // last frame metadata
   guideOpen: false,
   guideAdds: false,     // true when the guide is adding an angle to an existing enrollment
@@ -164,13 +162,11 @@ function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
 }
 
-function sendControl(message) {
-  if (state.socket?.readyState === WebSocket.OPEN) state.socket.send(JSON.stringify(message));
-}
+const engine = new Engine();
 
 function pushSettings() {
   saveSettings();
-  sendControl({ type: "settings", ...state.settings });
+  engine.settings = { ...state.settings };
   renderControls();
 }
 
@@ -268,7 +264,8 @@ function bindControls() {
   $("guide-close").addEventListener("click", closeGuide);
   $("enroll").addEventListener("click", () => {
     $("g-msg").textContent = "";
-    sendControl({ type: "enroll", add: state.guideAdds });
+    engine.startEnrollment(state.guideAdds);
+    updateStatus(engine.status());
   });
 
   // Forget needs a second click within 3 s: cheaper than a modal, still hard to hit by accident.
@@ -283,7 +280,8 @@ function bindControls() {
     }
     clearTimeout(armTimer);
     disarm(button);
-    sendControl({ type: "forget" });
+    engine.forget();
+    updateStatus(engine.status());
   });
   const disarm = (button) => {
     button.classList.remove("is-armed");
@@ -296,8 +294,6 @@ function bindControls() {
 const video = document.createElement("video");
 video.muted = true;
 video.playsInline = true;
-const captureCanvas = document.createElement("canvas");
-const captureContext = captureCanvas.getContext("2d");
 
 async function startCamera(deviceId) {
   state.stream?.getTracks().forEach((track) => track.stop());
@@ -365,107 +361,44 @@ function showCameraError(error) {
   $("intro-error").hidden = false;
 }
 
-// ---------------------------------------------------------------- server connection
-
-function connect() {
-  const socket = new WebSocket(`ws://${location.host}/ws`);
-  socket.binaryType = "blob";
-  state.socket = socket;
-
-  socket.addEventListener("open", () => {
-    setConnection(true);
-    sendControl({ type: "settings", ...state.settings });
-  });
-  socket.addEventListener("message", (event) => {
-    if (typeof event.data !== "string") {
-      state.frameWaiter?.({ meta: state.pendingMeta, blob: event.data });
-      state.frameWaiter = null;
-      return;
-    }
-    const message = JSON.parse(event.data);
-    if (message.type === "frame") {
-      state.pendingMeta = message;
-      updateStatus(message.status);
-    } else if (message.type === "status") {
-      updateStatus(message);
-    } else if (message.type === "error") {
-      console.warn("server:", message.message);
-      // A refused frame still ends that round trip.
-      state.frameWaiter?.(null);
-      state.frameWaiter = null;
-    }
-  });
-  socket.addEventListener("close", () => {
-    setConnection(false);
-    state.frameWaiter?.(null);
-    state.frameWaiter = null;
-    setTimeout(connect, RECONNECT_MS);
-  });
-}
-
-function setConnection(online) {
-  const el = $("s-conn");
-  el.textContent = online ? "● live" : "○ offline";
-  el.className = online ? "s-live" : "s-off";
-  // Offline, the last frame would sit there frozen and look live: cover it and say why.
-  const wait = $("frame-wait");
-  if (!online) {
-    $("frame-wait-text").textContent = "server offline · start it with: python server.py · retrying";
-    wait.classList.add("is-error");
-    wait.hidden = false;
-  } else if (wait.classList.contains("is-error")) {
-    $("frame-wait-text").textContent = "reconnected, waiting for a frame";
-    wait.classList.remove("is-error");
-  }
-}
-
-// ---------------------------------------------------------------- frame loop
-
 const view = $("view");
 const viewContext = view.getContext("2d");
-
-function encodeFrame() {
-  const width = video.videoWidth;
-  const height = video.videoHeight;
-  if (captureCanvas.width !== width || captureCanvas.height !== height) {
-    captureCanvas.width = width;
-    captureCanvas.height = height;
-  }
-  captureContext.drawImage(video, 0, 0, width, height);
-  return new Promise((resolve) => captureCanvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY));
-}
-
-function roundTrip(blob) {
-  return new Promise((resolve) => {
-    state.frameWaiter = resolve;
-    state.socket.send(blob);
-  });
-}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function frameLoop() {
   state.running = true;
   while (state.running) {
-    const ready = state.socket?.readyState === WebSocket.OPEN && video.readyState >= 2 && video.videoWidth > 0;
-    if (!ready) { await sleep(100); continue; }
-    const jpeg = await encodeFrame();
-    if (!jpeg) continue;
-    const reply = await roundTrip(jpeg);
-    if (!reply) { await sleep(50); continue; }
-    const bitmap = await createImageBitmap(reply.blob);
-    drawFrame(bitmap, reply.meta);
-    bitmap.close();
+    if (video.readyState < 2 || video.videoWidth === 0) { await sleep(100); continue; }
+    let meta;
+    try {
+      meta = await engine.process(video);
+    } catch (error) {
+      showFrameError(`face models stopped working (${error.message}). reload the page to try again`);
+      state.running = false;
+      return;
+    }
+    drawFrame(engine.canvas, meta);
+    updateStatus(engine.status());
   }
 }
 
-function drawFrame(bitmap, meta) {
-  if (view.width !== bitmap.width || view.height !== bitmap.height) {
-    view.width = bitmap.width;
-    view.height = bitmap.height;
-    $("frame").style.setProperty("--ar", `${bitmap.width} / ${bitmap.height}`);
+function showFrameError(text) {
+  $("frame-wait-text").textContent = text;
+  $("frame-wait").classList.add("is-error");
+  $("frame-wait").hidden = false;
+}
+
+/** Draw the processed (unmirrored) frame as a mirror, like looking into one. */
+function drawFrame(source, meta) {
+  if (view.width !== source.width || view.height !== source.height) {
+    view.width = source.width;
+    view.height = source.height;
+    $("frame").style.setProperty("--ar", `${source.width} / ${source.height}`);
   }
-  viewContext.drawImage(bitmap, 0, 0);
+  viewContext.setTransform(-1, 0, 0, 1, view.width, 0);
+  viewContext.drawImage(source, 0, 0);
+  viewContext.setTransform(1, 0, 0, 1, 0, 0);
   $("frame-wait").hidden = true;
   state.meta = meta;
   if (meta && state.showLabels) drawOverlays(meta);
@@ -758,7 +691,7 @@ function updateStatus(status) {
     setTimeout(closeGuide, 2600);
   } else if (revisionChanged && !enrolled) {
     openGuide(false);
-    showGuideMessage("forgotten. your enrollment was deleted from this computer.", "good");
+    showGuideMessage("forgotten. your enrollment was deleted from this browser.", "good");
   } else if (isNewMessage && status.messageIsError) {
     showGuideMessage(status.message, "error");
   }
@@ -793,6 +726,7 @@ async function begin() {
   button.setAttribute("aria-busy", "true");
   button.textContent = "[ waiting for camera permission… ]";
   $("intro-error").hidden = true;
+  loadModels().catch(() => {});  // download while the camera prompt is open; errors shown later
   try {
     await startCamera(localStorage.getItem(CAMERA_KEY));
   } catch (error) {
@@ -808,8 +742,29 @@ async function begin() {
   intro.hidden = true;
   $("app").hidden = false;
   renderLetterGrid(letterGrid("BLINDSPOT"), () => true, $("mark"));
-  connect();
+  engine.settings = { ...state.settings };
+  try {
+    await models;
+  } catch (error) {
+    showFrameError(`couldn't load the face models (${error.message}). check your connection and reload`);
+    return;
+  }
+  $("frame-wait-text").textContent = "waiting for first frame";
+  updateStatus(engine.status());
   frameLoop();
+}
+
+let models = null;
+
+/** Download the runtime + models once, showing progress where the video will be. */
+function loadModels() {
+  models ??= engine.load((done, total, totalKnown) => {
+    const mb = (bytes) => (bytes / 1e6).toFixed(1);
+    $("frame-wait-text").textContent = totalKnown && total
+      ? `loading face models ${bar(done / total, 10)} ${mb(done)}/${mb(total)} MB`
+      : `loading face models ${mb(done)} MB`;
+  });
+  return models;
 }
 
 decodeLetters($("wordmark"), "BLINDSPOT");

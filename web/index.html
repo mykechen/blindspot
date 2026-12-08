@@ -6,7 +6,7 @@
   <title>Blindspot: hides your face, only yours</title>
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%230F0E0C'/%3E%3Cpath fill='%23FF5A36' d='M2 2h4v4H2z'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <!-- Intro: shown on every load until the camera is on. -->
@@ -44,7 +44,7 @@
           </div>
           <p class="xray-caption">Score: how alike a face is to your enrollment, 1 = identical. Right of the <span class="you">|</span> counts as you. <span class="hold">Shaded</span>: no match, so the effect holds your last position.</p>
         </aside>
-        <p class="frame-wait" id="frame-wait" role="status"><span id="frame-wait-text">waiting for first frame</span><span class="blink">_</span></p>
+        <p class="frame-wait" id="frame-wait" role="status"><span id="frame-wait-text">starting</span><span class="blink">_</span></p>
 
         <div class="guide" id="guide" hidden>
           <p class="guide-line"><span class="prompt">&gt;</span> camera <span class="dots"></span> <span class="ok" id="g-cam">ok</span></p>
@@ -97,16 +97,16 @@
     </section>
 
     <footer class="statusline" aria-live="off">
-      <span id="s-conn" class="s-live">● live</span>
+      <span class="s-live">● on this device</span>
       <span id="s-res">----×---</span>
       <span id="s-fps">-- fps</span>
       <span id="s-ms">-- ms</span>
       <span id="s-faces">0 faces</span>
       <span id="s-you">you: not enrolled</span>
-      <span class="s-end">local only · nothing leaves this computer</span>
+      <span class="s-end">runs in your browser · nothing is uploaded</span>
     </footer>
   </main>
 
-  <script src="/static/app.js" type="module"></script>
+  <script src="app.js" type="module"></script>
 </body>
 </html>

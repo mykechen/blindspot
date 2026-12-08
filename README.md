@@ -2,7 +2,7 @@
 
 **Hides your face on camera. Only yours. Everyone else stays visible.**
 
-Blindspot is a local webcam app that recognizes *you* and anonymizes only your face in real time: as ASCII art, pixels, halftone dots, a heat-camera look and more. Friends in the shot stay untouched. Everything runs on your own computer: no video, photo or face data ever leaves it.
+Blindspot is a webcam app that recognizes *you* and anonymizes only your face in real time: as ASCII art, pixels, halftone dots, a heat-camera look and more. Friends in the shot stay untouched. It runs entirely in your browser: the face models run on your device, and no video, photo or face data is ever uploaded.
 
 <!-- Add a demo GIF here: docs/demo.gif -->
 
@@ -13,23 +13,25 @@ Blindspot is a local webcam app that recognizes *you* and anonymizes only your f
 - **8 effects.** ascii · pixel · blur · dither · halftone · thermal · glitch · eye bar. Pick from a gallery or press keys 1–8.
 - **Steady, not jittery.** The anonymized area follows your face smoothly, holds its position through brief detection misses, and the effects don't flicker.
 - **X-ray mode.** See what the recognizer decides: a live score meter for every face against the match line, and a 10-second timeline of your score that shows it dip when you turn away and the tracker hold the effect in place.
-- **Full resolution.** The browser sends frames at the webcam's real 1280×720 over a local WebSocket, with no streaming downscale.
+- **Runs in the browser.** Both face models run on your device with [onnxruntime-web](https://onnxruntime.ai/docs/tutorials/web/) in a Web Worker, at the webcam's full resolution. It's a static site: no server, no upload, no account.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[Webcam<br/>in the browser] -- JPEG over local WebSocket --> B[Detect faces<br/>YuNet]
-    B --> C[Fingerprint each face<br/>SFace · 128 numbers]
+    A[Webcam] --> B[Detect faces<br/>YuNet · Web Worker]
+    B --> C[Fingerprint faces<br/>SFace · 128 numbers]
     C --> D{Close enough to<br/>your enrollment?}
     D -- yes --> E[Track & smooth<br/>your face box]
     D -- no --> F[Leave it alone]
     E --> G[Apply effect<br/>ascii, pixel, dither…]
-    G -- anonymized frame + metadata --> H[Browser draws video,<br/>labels and x-ray map]
+    G --> H[Draw the mirrored frame,<br/>labels and x-ray]
 ```
 
+Everything in this diagram happens inside the browser tab.
+
 1. **Detect.** [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) finds faces and five landmarks (eyes, nose tip, mouth corners).
-2. **Recognize.** [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) straightens each face and turns it into a 128-number *embedding*. Two photos of the same person point in nearly the same direction, so the cosine similarity between your live face and your enrolled samples says whether it's you (default threshold 0.363).
+2. **Recognize.** [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) straightens each face and turns it into a 128-number *embedding*. Two photos of the same person point in nearly the same direction, so the cosine similarity between your live face and your enrolled samples says whether it's you (default threshold 0.363). Recognition costs more than detection, so a face that hasn't moved far keeps its last embedding for a few frames; new faces are always recognized at once.
 3. **Track.** Detection alone flickers and jitters. A small tracker smooths the box (faster when you move, steadier when you're still), keeps the effect in place for up to 25 frames if detection briefly drops, and follows you by position between recognitions.
 4. **Anonymize.** Effects are drawn on a grid anchored to the frame (not to your face), so cells don't "boil" when the box shifts by a pixel. ASCII, dither and halftone remember each cell across frames, with smoothing and hysteresis, so characters and dots don't flicker on webcam noise.
 
@@ -50,40 +52,47 @@ Going finer breaks privacy quickly: pixel at 20 cells scores 0.54, thermal at 22
 
 Other privacy details:
 
-- The server listens on `127.0.0.1` only and rejects WebSocket connections from any other web page.
-- Frames are processed in memory and never written to disk.
-- Your enrollment is stored as embeddings (128 numbers per sample) in `data/my_face.npz`, never as photos. It's git-ignored, and **forget me** deletes it.
+- Frames never leave the browser tab: they're analyzed in memory and never stored or uploaded. The site makes no network requests after loading its own files.
+- Your enrollment is stored as embeddings (128 numbers per sample) in this browser's `localStorage`, never as photos. **forget me** deletes it. Another browser or device starts with no enrollment.
+- The hosting headers allow the camera for this site only and send no referrer.
 
 ## Run it
 
-Requires Python 3.10+ and a webcam. Tested on macOS with Python 3.13.
+Locally, with Python 3 (standard library only, nothing to install):
 
 ```bash
 git clone https://github.com/mykechen/blindspot.git
 cd blindspot
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python download_models.py
-python server.py
+python3 server.py
 ```
 
-Then open **http://localhost:8000** in Chrome or Safari, press **turn on camera**, and follow the enrollment guide.
+Then open **http://localhost:8000** in Chrome, Edge or Safari, press **turn on camera**, and follow the enrollment guide. The first visit downloads ~22 MB of models; after that they're cached. Cameras need a secure page, which `localhost` counts as.
 
-The camera picker under the video switches cameras. Enrollment, the chosen effect and settings are remembered.
+The camera picker under the video switches cameras. Enrollment, the chosen effect and settings are remembered per browser.
 
-To keep a second profile (say, a friend trying it), run another instance on its own port with its own enrollment file:
+### Deploy to Vercel
+
+`web/` is a static site and `vercel.json` already sets the output directory and headers. Either import the GitHub repo at [vercel.com/new](https://vercel.com/new) (framework preset: Other, no build command), or:
 
 ```bash
-python server.py --port 8001 --enrollment ~/friend_face.npz
+npx vercel deploy --prod
 ```
+
+Any static host works if it serves `.wasm` as `application/wasm` over HTTPS.
 
 ## Project layout
 
 ```
-server.py              FastAPI server + WebSocket frame loop
-web/                   the app UI (plain HTML, CSS, JS)
-facecore/
+web/                   the app: a static site (plain HTML, CSS, JS)
+  js/vision-worker.js  YuNet + SFace with onnxruntime-web, in a Web Worker
+  js/engine.js         per frame: detect → recognize → track → anonymize; enrollment
+  js/tracker.js        smoothing + coasting so the effect stays on your face
+  js/effects.js        all 8 effects on a frame-anchored grid
+  models/              the two ONNX models (see models/README.md)
+  vendor/ort/          onnxruntime-web (MIT)
+server.py              tiny local static server for web/
+vercel.json            static hosting config and security headers
+facecore/              the original Python pipeline, which the web app was ported from
   detector.py          YuNet face detection
   recognizer.py        SFace embeddings and similarity
   enrollment.py        live enrollment, saving and loading
@@ -93,15 +102,17 @@ facecore/
   ascii_art.py         flicker-free ASCII renderer
   effects.py           dither, halftone, thermal, glitch, eye bar
   live.py              thread-safe live processor used by the server
-scripts/record_demo.py records docs/demo.gif from a video clip (no webcam needed)
+scripts/
+  build_web_models.py  rebuilds web/models/ (SFace with int8 weights: 39 MB → 10 MB)
+  record_demo.py       records docs/demo.gif from a video clip (no webcam needed)
 stage1–3_*.py          the step-by-step build, runnable as OpenCV desktop demos
 ```
 
-The `stage*.py` scripts are the project built up in stages: detection only, then recognition, then blur. Each runs on its own in an OpenCV window. `app.py` is an earlier Streamlit version, kept for reference.
+The `stage*.py` scripts are the project built up in stages: detection only, then recognition, then blur. Each runs on its own in an OpenCV window (`pip install -r requirements.txt`, `python download_models.py`). `app.py` is an earlier Streamlit version, kept for reference. The privacy numbers above were measured with the Python pipeline; the browser port matches its detections exactly and its embeddings to cosine ≥ 0.99.
 
 ## Recording the demo GIF
 
-`scripts/record_demo.py` turns any video clip into the demo GIF. It enrolls the person from the clip into a throwaway file (your real `data/` enrollment is never touched), plays the clip into headless Chromium as a fake webcam, and walks through the effects and x-ray. The face never appears un-hidden in the GIF. Start the clip with the person alone; a second person joining later shows off "only you".
+`scripts/record_demo.py` turns any video clip into the demo GIF. It enrolls the person from the clip into the headless browser's own throwaway storage, plays the clip into headless Chromium as a fake webcam, and walks through the effects and x-ray. The face never appears un-hidden in the GIF. Start the clip with the person alone; a second person joining later shows off "only you".
 
 ```bash
 pip install -r requirements-dev.txt
@@ -113,10 +124,11 @@ python scripts/record_demo.py my_clip.mov
 
 - **One person.** Only one face can be enrolled at a time.
 - **Recognition has limits.** Strong side profiles, heavy occlusion (hand, mask) or very different lighting from enrollment can drop your match score below the threshold. The tracker covers short gaps, not long ones. Use **add angle** to enroll more views.
+- **Speed depends on the device.** Detection takes ~23 ms and recognition ~30 ms per face on an M-series Mac in Chrome; older phones are much slower.
 - **Small faces get less protection.** Cells have a 2 px minimum, so a face far from the camera gets more cells across it than the table above.
 - **Privacy numbers come from a small test set**, against one recognizer (SFace). A stronger or differently trained model may do better. Treat Blindspot as a fun privacy tool, not a guarantee.
 - **The 5 landmarks are coarse.** Effects can follow head tilt but not expressions like an open mouth or a wink.
 
 ## Credits
 
-Face detection and recognition models are [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) and [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) from the OpenCV Model Zoo, run with OpenCV's `FaceDetectorYN` and `FaceRecognizerSF`. See their pages for each model's license.
+Face detection and recognition models are [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) and [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) from the OpenCV Model Zoo, run in the browser with [onnxruntime-web](https://github.com/microsoft/onnxruntime) (MIT). YuNet is MIT-licensed and SFace Apache 2.0; see `web/models/README.md`.
