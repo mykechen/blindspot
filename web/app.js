@@ -119,7 +119,7 @@ function renderLetterGrid(rows, settled, el) {
 }
 
 /** Signature motion: the lettering decodes out of random glyphs, left to right. */
-function decodeLetters(el, word, durationMs = 1100) {
+function decodeLetters(el, word, durationMs = 1800) {
   const rows = letterGrid(word);
   const width = rows[0].length;
   const delay = rows.map((row) => row.map((_, c) => (c / width) * 0.7 + Math.random() * 0.3));

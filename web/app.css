@@ -56,7 +56,7 @@ p { margin: 0; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2.25rem;
+  gap: 3rem;
   padding: 3rem 1.5rem;
   text-align: center;
   transition: opacity 0.5s var(--ease-out), filter 0.5s var(--ease-out);
@@ -73,25 +73,6 @@ p { margin: 0; }
 }
 .wordmark .sh { color: var(--ink-faint); }
 .wordmark .hot { color: var(--you); }
-
-.promise {
-  max-width: 42ch;
-  font-size: clamp(1.15rem, 1rem + 0.8vw, 1.6rem);
-  line-height: 1.35;
-  text-wrap: balance;
-}
-
-.steps {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 0.35rem;
-  text-align: left;
-  color: var(--ink-dim);
-}
-.steps li { display: grid; grid-template-columns: 3ch 1fr; max-width: 72ch; }
-.step-n { color: var(--you); }
 
 .cta {
   appearance: none;
@@ -112,7 +93,6 @@ p { margin: 0; }
 .cta--small { padding: 0.55rem 1rem; font-size: 0.95rem; }
 
 .intro-error { max-width: 52ch; color: var(--you); text-wrap: pretty; }
-.fineprint { max-width: 60ch; color: var(--ink-dim); font-size: 0.85rem; text-wrap: balance; }
 
 /* ---------- app ---------- */
 

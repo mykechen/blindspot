@@ -15,10 +15,6 @@ typography:
     fontSize: 15px
     fontWeight: 400
     lineHeight: 1.5
-  promise:
-    fontFamily: "ui-monospace, SF Mono, Menlo, Consolas, monospace"
-    fontSize: "clamp(1.15rem, 1rem + 0.8vw, 1.6rem)"
-    lineHeight: 1.35
   small:
     fontFamily: "ui-monospace, SF Mono, Menlo, Consolas, monospace"
     fontSize: 0.82rem
@@ -73,11 +69,11 @@ One monospace stack (`ui-monospace`, SF Mono, Menlo) everywhere, with tabular nu
 
 ### Hierarchy
 - The wordmark is 5×7 pixel lettering set in `█`, with a `░` drop shadow. It is generated in `app.js` (`letterGrid`), not typed in a font. The top bar of the I is coral.
-- The intro promise: `promise` size. Body: 15px. Status line and fine print: 0.82–0.85rem in bone-dim.
+- Body: 15px. Status line and small labels: 0.82–0.85rem in bone-dim.
 
 ## Layout
 
-The intro is a centred single column filling the viewport. The app is a grid (top bar, stage, gallery, controls, status line) filling `100dvh`. The video frame keeps the camera's aspect ratio via container units and takes all remaining height. The top bar holds the mark, a note naming the current effect (hidden below 1100px) and the enrollment actions plus `[ x-ray ]` at the right. Controls are one row at desktop widths. Below 760px the page scrolls, and the guide and x-ray panel drop below the video instead of floating over it. The background is a faint dot field on a 12×20 character cell.
+The intro is only the decoding wordmark and the coral `[ turn on camera ]` button, centred in the viewport (camera errors appear under the button). The app is a grid (top bar, stage, gallery, controls, status line) filling `100dvh`. The video frame keeps the camera's aspect ratio via container units and takes all remaining height. The top bar holds the mark, a note naming the current effect (hidden below 1100px) and the enrollment actions plus `[ x-ray ]` at the right. Controls are one row at desktop widths. Below 760px the page scrolls, and the guide and x-ray panel drop below the video instead of floating over it. The background is a faint dot field on a 12×20 character cell.
 
 ## Elevation & Depth
 
