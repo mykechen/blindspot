@@ -4,7 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Blindspot: hides your face, only yours</title>
+  <meta name="description" content="A webcam app that recognizes you and hides only your face, as ASCII art, pixels and more. Face recognition runs in your browser; no video or face data is uploaded.">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0F0E0C">
+  <link rel="canonical" href="https://blindspot-beta-two.vercel.app/">
+  <!-- Link previews (LinkedIn, Slack, iMessage, X). Image URLs must be absolute. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Blindspot">
+  <meta property="og:url" content="https://blindspot-beta-two.vercel.app/">
+  <meta property="og:title" content="Blindspot: hides your face, only yours">
+  <meta property="og:description" content="Live face recognition in your browser that hides only your face. Everyone else stays visible. Nothing is uploaded.">
+  <meta property="og:image" content="https://blindspot-beta-two.vercel.app/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The BLINDSPOT wordmark in blocky text with the tagline: hides your face. only yours.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%230F0E0C'/%3E%3Cpath fill='%23FF5A36' d='M2 2h4v4H2z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
 </head>
@@ -12,6 +26,7 @@
   <!-- Intro: shown on every load until the camera is on. -->
   <section class="intro" id="intro" aria-labelledby="wordmark-label">
     <h1 class="sr-only" id="wordmark-label">Blindspot</h1>
+    <noscript><p class="intro-error">Blindspot needs JavaScript: the face models run in your browser. Turn JavaScript on and reload.</p></noscript>
     <pre class="wordmark" id="wordmark" aria-hidden="true"></pre>
     <!-- Boot log: replaces the button while the camera starts and the models download.
          The button comes after it in the markup so a retry shows below the log. -->
