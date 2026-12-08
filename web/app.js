@@ -116,20 +116,23 @@ function renderLetterGrid(rows, settled, el) {
   }).join("")).join("\n");
 }
 
-/** Signature motion: the lettering decodes out of random glyphs, left to right. */
+/** Signature motion: the lettering decodes out of random glyphs, left to right. Resolves when settled. */
 function decodeLetters(el, word, durationMs = 1800) {
   const rows = letterGrid(word);
   const width = rows[0].length;
   const delay = rows.map((row) => row.map((_, c) => (c / width) * 0.7 + Math.random() * 0.3));
-  if (reducedMotion) { renderLetterGrid(rows, () => true, el); return; }
-  const start = performance.now();
-  const tick = (now) => {
-    const t = Math.min((now - start) / durationMs, 1);
-    const eased = 1 - Math.pow(1 - t, 3);
-    renderLetterGrid(rows, (r, c) => delay[r][c] <= eased, el);
-    if (t < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+  if (reducedMotion) { renderLetterGrid(rows, () => true, el); return Promise.resolve(); }
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min((now - start) / durationMs, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      renderLetterGrid(rows, (r, c) => delay[r][c] <= eased, el);
+      if (t < 1) requestAnimationFrame(tick);
+      else resolve();
+    };
+    requestAnimationFrame(tick);
+  });
 }
 
 /** Same motion for a line of text: used when enrollment completes. */
@@ -928,7 +931,13 @@ function loadModels() {
   return models;
 }
 
-decodeLetters($("wordmark"), "BLINDSPOT");
+// The camera button waits for the wordmark to finish decoding, then fades up.
+const WORDMARK_DECODE_MS = 3000;
+decodeLetters($("wordmark"), "BLINDSPOT", WORDMARK_DECODE_MS).then(() => {
+  const start = $("start");
+  start.classList.remove("is-waiting");
+  start.classList.add("is-revealed");
+});
 if (!EFFECTS.some((e) => e.method === state.settings.method)) state.settings.method = "ascii";
 buildGallery();
 renderControls();

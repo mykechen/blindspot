@@ -82,10 +82,15 @@ export class Engine {
   async start(backend, onProgress) {
     const assets = Object.entries(ASSETS[backend]);
     const files = new Map(assets.map(([key, { bytes }]) => [key, { key, loaded: 0, total: bytes }]));
-    const report = (phase = "download") => onProgress?.({ backend, phase, files: [...files.values()] });
+    // One failed file cancels the rest, so a CPU fallback doesn't race the
+    // abandoned downloads for bandwidth or have its progress overwritten by them.
+    const downloads = new AbortController();
+    const report = (phase = "download") => {
+      if (!downloads.signal.aborted) onProgress?.({ backend, phase, files: [...files.values()] });
+    };
     report();
     const buffers = await Promise.all(assets.map(async ([key, { url, bytes }]) => {
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: downloads.signal });
       if (!response.ok) throw new Error(`couldn't download ${url.pathname} (HTTP ${response.status})`);
       const length = Number(response.headers.get("content-length"));
       if (length && !response.headers.get("content-encoding")) files.get(key).total = length;
@@ -106,7 +111,10 @@ export class Engine {
       for (const chunk of chunks) { buffer.set(chunk, offset); offset += chunk.length; }
       files.get(key).total = received;  // exact, whatever the headers said
       return [key, buffer.buffer];
-    }));
+    })).catch((error) => {
+      downloads.abort();
+      throw error;
+    });
     report("starting");
 
     this.worker = new Worker(new URL("./vision-worker.js", import.meta.url), { type: "module" });
